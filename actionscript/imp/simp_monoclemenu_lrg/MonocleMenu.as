@@ -1373,6 +1373,16 @@ package
       private var hzsHostLabSignal:String = "SIGNAL";
       private var hzsHostLabUndisc:String = "UNDISCOVERED";
       private var hzsHostLabRange:String = "RANGE";
+      private var hzsHostLabPerson:String = "PERSON";
+      private var hzsHostLabSkills:String = "SOCIAL SKILLS";
+      private var hzsHostLabNoBounty:String = "NO BOUNTY";
+      private var hzsHostLabNoSkill:String = "NO SOCIAL SKILL TO USE";
+      private var hzsHostLabTemp:String = "TEMPERAMENT";
+      private var hzsHostLabRarity:String = "RARITY";
+      private var hzsHostLabRes:String = "RESOURCES";
+      private var hzsHostLabHarvest:String = "HARVEST";
+      private var hzsHostLabScanned:String = "SCANNED";
+      private var hzsHostUnitCr:String = "CR";
       private var hzsHostTrTf:TextField = null;
       private var hzsHoverL:Sprite = null;
       private var hzsHoverTag:Sprite = null;
@@ -1380,6 +1390,7 @@ package
       private var hzsHoverInfo:Sprite = null;
       private var hzsHoverSoc:Sprite = null;
       private var hzsHoverSig:String = "";
+      private var hzsHoverRngSig:String = "";
       private var hzsAim:Boolean = true;
       private var hzsRollHave:Boolean = false;
       private var hzsRollFresh:Boolean = false;
@@ -1526,10 +1537,20 @@ package
          var labSignal:String = p.length > 17 && String(p[17]).length > 0 ? String(p[17]) : "SIGNAL";
          var labUndisc:String = p.length > 18 && String(p[18]).length > 0 ? String(p[18]) : "UNDISCOVERED";
          var labRange:String = p.length > 19 && String(p[19]).length > 0 ? String(p[19]) : "RANGE";
+         var labPerson:String = p.length > 20 && String(p[20]).length > 0 ? String(p[20]) : "PERSON";
+         var labSkills:String = p.length > 21 && String(p[21]).length > 0 ? String(p[21]) : "SOCIAL SKILLS";
+         var labNoBounty:String = p.length > 22 && String(p[22]).length > 0 ? String(p[22]) : "NO BOUNTY";
+         var labNoSkill:String = p.length > 23 && String(p[23]).length > 0 ? String(p[23]) : "NO SOCIAL SKILL TO USE";
+         var labTemp:String = p.length > 24 && String(p[24]).length > 0 ? String(p[24]) : "TEMPERAMENT";
+         var labRarity:String = p.length > 25 && String(p[25]).length > 0 ? String(p[25]) : "RARITY";
+         var labRes:String = p.length > 26 && String(p[26]).length > 0 ? String(p[26]) : "RESOURCES";
+         var labHarvest:String = p.length > 27 && String(p[27]).length > 0 ? String(p[27]) : "HARVEST";
+         var labScanned:String = p.length > 28 && String(p[28]).length > 0 ? String(p[28]) : "SCANNED";
+         var unitCr:String = p.length > 29 && String(p[29]).length > 0 ? String(p[29]) : "CR";
          if(isNaN(infoK) || infoK <= 0) { infoK = 1; }
          if(isNaN(socK) || socK <= 0) { socK = 1; }
          if(isNaN(margin) || margin < 0) { margin = 40; }
-         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags && infoX == this.hzsHostInfoX && infoY == this.hzsHostInfoY && infoK == this.hzsHostInfoK && socX == this.hzsHostSocX && socY == this.hzsHostSocY && socK == this.hzsHostSocK && margin == this.hzsHostMargin && labInfo == this.hzsHostLabInfo && labBounty == this.hzsHostLabBounty && labBountyOn == this.hzsHostLabBountyOn && labSignal == this.hzsHostLabSignal && labUndisc == this.hzsHostLabUndisc && labRange == this.hzsHostLabRange) { return; }
+         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags && infoX == this.hzsHostInfoX && infoY == this.hzsHostInfoY && infoK == this.hzsHostInfoK && socX == this.hzsHostSocX && socY == this.hzsHostSocY && socK == this.hzsHostSocK && margin == this.hzsHostMargin && labInfo == this.hzsHostLabInfo && labBounty == this.hzsHostLabBounty && labBountyOn == this.hzsHostLabBountyOn && labSignal == this.hzsHostLabSignal && labUndisc == this.hzsHostLabUndisc && labRange == this.hzsHostLabRange && labPerson == this.hzsHostLabPerson && labSkills == this.hzsHostLabSkills && labNoBounty == this.hzsHostLabNoBounty && labNoSkill == this.hzsHostLabNoSkill && labTemp == this.hzsHostLabTemp && labRarity == this.hzsHostLabRarity && labRes == this.hzsHostLabRes && labHarvest == this.hzsHostLabHarvest && labScanned == this.hzsHostLabScanned && unitCr == this.hzsHostUnitCr) { return; }
          this.hzsHostAcc = acc;
          this.hzsHostFace = face.length > 0 ? face : null;
          this.hzsHostUnitM = um.length > 0 ? um : "m";
@@ -1550,6 +1571,16 @@ package
          this.hzsHostLabSignal = labSignal;
          this.hzsHostLabUndisc = labUndisc;
          this.hzsHostLabRange = labRange;
+         this.hzsHostLabPerson = labPerson;
+         this.hzsHostLabSkills = labSkills;
+         this.hzsHostLabNoBounty = labNoBounty;
+         this.hzsHostLabNoSkill = labNoSkill;
+         this.hzsHostLabTemp = labTemp;
+         this.hzsHostLabRarity = labRarity;
+         this.hzsHostLabRes = labRes;
+         this.hzsHostLabHarvest = labHarvest;
+         this.hzsHostLabScanned = labScanned;
+         this.hzsHostUnitCr = unitCr;
          // Keep the sprites. A cleared map would orphan them on the display list.
          for(var hk:String in this.hzsHostMkMap)
          {
@@ -1558,6 +1589,7 @@ package
          }
          this.hzsHostFontOkMap = {};
          this.hzsHoverSig = "";
+         this.hzsHoverRngSig = "";
       }
       // Purpose: keep the latest Monocle payload and bump only when card content changed.
       // Heading, marker screen percents, and scan distance never bump on their own.
@@ -1569,7 +1601,7 @@ package
          {
             this.hzsHostMD = e.data;
             var sig:String = this.hzsHostMdSigOf(e.data);
-            if(sig != this.hzsHostMdSig) { this.hzsHostMdSig = sig; this.hzsHostBump(); this.hzsHoverSig = ""; }
+            if(sig != this.hzsHostMdSig) { this.hzsHostMdSig = sig; this.hzsHostBump(); this.hzsHoverSig = ""; this.hzsHoverRngSig = ""; }
          }
          catch(x:Error) { }
       }
@@ -1633,7 +1665,7 @@ package
                for each(var o:Object in d.aSocialSpells)
                {
                   if(o == null) { s += "|n"; continue; }
-                  s += "|" + String(o.uSpellIndex) + "," + String(o.bVisible) + "," + String(o.uPercentSuccess) + "," + String(o.sName);
+                  s += "|" + String(o.uSpellIndex) + "," + String(o.bVisible) + "," + String(o.uPercentSuccess) + "," + String(o.uDurationSecs) + "," + String(o.sName);
                }
             }
          }
@@ -1754,6 +1786,7 @@ package
             else if(this.hzsRollHave) { this.hzsHostAimApply(); }
             if(idNew) { this.hzsRollFresh = false; }
             this.hzsHoverSig = "";
+            this.hzsHoverRngSig = "";
          }
          catch(e0:*) { }
       }
@@ -2375,28 +2408,58 @@ package
             this.hzsHoverSoc = this.hzsHostMkNew(this.hzsHoverL);
             addChild(this.hzsHoverL);
             this.hzsHoverSig = "";
+            this.hzsHoverRngSig = "";
          }
          if(!this.hzsHoverL.visible) { this.hzsHoverL.visible = true; }
          var sig:String = this.hzsHostHoverSig();
-         if(sig == this.hzsHoverSig) { return; }
-         this.hzsHoverSig = sig;
-         this.hzsHostPaintTag();
-         this.hzsHostPaintRange();
-         this.hzsHostPaintInfo();
-         this.hzsHostPaintSocial();
-         this.hzsHostPaintLeader();
+         if(sig != this.hzsHoverSig)
+         {
+            this.hzsHoverSig = sig;
+            this.hzsHostPaintTag();
+            this.hzsHostPaintInfo();
+            this.hzsHostPaintSocial();
+            this.hzsHostPaintLeader();
+         }
+         // A walk changes RANGE every meter. Tag, Info, and Social stay put unless their own signature changed.
+         var rng:String = this.hzsHostRangeHoverSig();
+         if(rng != this.hzsHoverRngSig)
+         {
+            this.hzsHoverRngSig = rng;
+            this.hzsHostPaintRange();
+         }
       }
       private function hzsHostHoverSig() : String
       {
          var pa:Object = this.hzsHostPA;
          var pd:Object = this.hzsHostPD;
-         var s:String = (this.hzsAim ? "1" : "0") + "|" + (this.hzsHostShowTags ? "1" : "0") + "|" + (this.hzsHostShowInfo ? "1" : "0") + "|" + String(this.hzsHostAcc) + "|" + this.hzsHostFaceOf() + "|" + String(this.hzsHostDistN);
+         var s:String = (this.hzsAim ? "1" : "0") + "|" + (this.hzsHostShowTags ? "1" : "0") + "|" + (this.hzsHostShowInfo ? "1" : "0") + "|" + String(this.hzsHostAcc) + "|" + this.hzsHostFaceOf();
          s += "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0") + "|" + (this.bPickHasBounty ? "1" : "0") + "|" + (this.bPickBountyAccepted ? "1" : "0");
          s += "|" + this.hzsHostInfoX + "," + this.hzsHostInfoY + "," + String(this.hzsHostInfoK) + "," + this.hzsHostSocX + "," + this.hzsHostSocY + "," + String(this.hzsHostSocK);
-         s += "|" + this.hzsHostLabInfo + "|" + this.hzsHostLabBounty + "|" + this.hzsHostLabBountyOn + "|" + this.hzsHostLabSignal + "|" + this.hzsHostLabUndisc + "|" + this.hzsHostLabRange;
-         if(pa != null) { s += "|" + String(pa.uFormID) + "," + String(pa.uHandle) + "," + String(pa.uPickRefType) + "," + String(pa.sName) + "," + String(pa.bIsDiscovered) + "," + String(pa.uBountyAmount); }
+         s += "|" + this.hzsHostLabInfo + "|" + this.hzsHostLabBounty + "|" + this.hzsHostLabBountyOn + "|" + this.hzsHostLabSignal + "|" + this.hzsHostLabUndisc + "|" + this.hzsHostLabPerson + "|" + this.hzsHostLabSkills + "|" + this.hzsHostLabNoBounty + "|" + this.hzsHostLabNoSkill;
+         try { if(this.bDoingSocialScan && this.socialSpellList != null && this.socialSpellList.selectedEntry != null) { s += "|sel" + int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(eSel:Error) { }
+         try { var bi:Object = this.hzsHostBtn("AButton_mc"); s += "|a" + (bi.vis ? "1" : "0") + (bi.en ? "1" : "0") + String(bi.key) + String(bi.lab); } catch(eA:Error) { }
+         if(pa != null) { s += "|" + String(pa.uFormID) + "," + String(pa.uHandle) + "," + String(pa.uPickRefType) + "," + String(pa.sName) + "," + String(pa.bIsDiscovered) + "," + String(pa.uBountyAmount) + "," + String(pa.sTemperment) + "," + String(pa.sHarvestableString) + "," + String(pa.uRarity) + "," + String(pa.sBioscanType) + "," + String(pa.bIsAlive) + "," + String(pa.bIsContraband) + "," + String(pa.bIsStealing) + "," + String(pa.bIsTrackedForCrafting) + "," + String(pa.bIsDiseased); }
          if(pd != null) { s += "|" + String(pd.uFormID) + "," + String(pd.uHandle) + "," + String(pd.uPickRefType); }
+         try
+         {
+            if(this.hzsHostMD != null && this.hzsHostMD.aSocialSpells is Array)
+            {
+               for each(var o:Object in this.hzsHostMD.aSocialSpells)
+               {
+                  if(o == null) { s += "|n"; continue; }
+                  s += "|" + String(o.uSpellIndex) + "," + String(o.bVisible) + "," + String(o.uPercentSuccess) + "," + String(o.uDurationSecs) + "," + String(o.sName);
+               }
+            }
+         }
+         catch(eS:Error) { }
          return s;
+      }
+      // Purpose: RANGE pill signature. Distance is left out of the card signature so a walk does not rebuild the hover cards.
+      // Inputs: aim, pick type, whole-meter distance, and the RANGE label. Outputs: a short signature.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostRangeHoverSig() : String
+      {
+         return (this.hzsAim ? "1" : "0") + "|" + uint(this.CurrentPickRefType) + "|" + String(this.hzsHostDistN) + "|" + this.hzsHostLabRange + "|" + this.hzsHostFaceOf() + "|" + String(this.hzsHostAcc);
       }
       private function hzsHostOnRoll(e:FromClientDataEvent) : void
       {
@@ -2444,6 +2507,7 @@ package
          if(on == this.hzsAim) { return; }
          this.hzsAim = on;
          this.hzsHoverSig = "";
+         this.hzsHoverRngSig = "";
       }
       private function hzsHostAimNear(sx:Number, sy:Number) : Boolean
       {
@@ -2510,27 +2574,52 @@ package
          catch(e:Error) { }
          return t;
       }
-      // Purpose: card fill plus a closed outline. Scaleform can drop the right edge of a stroked drawRoundRect.
-      // Inputs: sprite, size, corner, and ring color. Outputs: one filled card with a line border.
-      // Author: Moragar. Last modified: 2026-12-27.
-      private function hzsHostBox(p:Sprite, w:Number, h:Number, r:Number, col:uint, a:Number) : void
+      // Purpose: Horizon HUD card chrome. Filled outer rounded rect in the ring color, then a filled inner
+      // rounded rect in the card background. Scaleform can drop the right edge of a stroked drawRoundRect,
+      // so the ring is a fill, not a stroke. Corner radius matches Planet / Bioscan / Signals (18) or the strip (14).
+      // Inputs: sprite, size, corner radius, ring color and alpha, optional left accent stripe (-1 = none).
+      // Outputs: one rounded card. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostBox(p:Sprite, w:Number, h:Number, r:Number, col:uint, a:Number, stripe:int = -1) : void
       {
          var g:* = p.graphics;
+         var ew:Number = r * 2;
          g.lineStyle();
-         g.beginFill(0x0B1216,0.82);
-         g.drawRoundRect(0,0,w,h,r,r);
+         g.beginFill(col,a);
+         g.drawRoundRect(0,0,w,h,ew,ew);
          g.endFill();
-         g.lineStyle(1,col,a,true);
-         g.moveTo(r,0);
-         g.lineTo(w - r,0);
-         g.lineTo(w,r);
-         g.lineTo(w,h - r);
-         g.lineTo(w - r,h);
-         g.lineTo(r,h);
-         g.lineTo(0,h - r);
-         g.lineTo(0,r);
-         g.lineTo(r,0);
-         g.lineStyle();
+         g.beginFill(0x0B1218,0.82);
+         g.drawRoundRect(1,1,w - 2,h - 2,Math.max(0,ew - 2),Math.max(0,ew - 2));
+         g.endFill();
+         if(stripe >= 0)
+         {
+            g.beginFill(uint(stripe),1);
+            g.drawRoundRect(0,r * 0.9,3,h - r * 1.8,3,3);
+            g.endFill();
+         }
+      }
+      private function hzsHostNum(n:Number) : String
+      {
+         var s:String = String(int(Math.round(Math.abs(n))));
+         var o:String = "";
+         while(s.length > 3) { o = "," + s.substr(s.length - 3) + o; s = s.substr(0,s.length - 3); }
+         return (n < 0 ? "-" : "") + s + o;
+      }
+      private function hzsHostDur(secs:int) : String
+      {
+         var h:int = int(secs / 3600);
+         var m:int = int((secs % 3600) / 60);
+         var s:int = secs % 60;
+         var a:Array = [];
+         if(h > 0) { a.push(String(h) + "h"); }
+         if(m > 0) { a.push(String(m) + "m"); }
+         if(s > 0) { a.push(String(s) + "s"); }
+         return a.join(" ");
+      }
+      private function hzsHostRight(p:Sprite, s:String, x:Number, y:Number, size:Number, col:uint) : TextField
+      {
+         var tf:TextField = this.hzsHostLabel(p,s,0,y,size,col);
+         tf.x = Math.round(x - tf.width);
+         return tf;
       }
       // Purpose: place a hover card from the synced ScanInfo / ScanSocial anchors.
       // Default ScanInfo sits above the left Planet/Bioscan stack. A missing axis keeps that stacked default.
@@ -2614,14 +2703,57 @@ package
          else { nm = pa.sName != null ? this.hzsHostTr(String(pa.sName)) : ""; }
          if(nm.length == 0) { return; }
          var k:Number = HZS_LRG ? 1.07 : 1;
-         var tf:TextField = this.hzsHostLabel(p,nm,14,12,15,0xFFFFFF);
-         var w:Number = Math.max(180,tf.width + 28);
+         var t:uint = uint(this.CurrentPickRefType);
+         var np:Boolean = t == uint(this.PICK_TYPE_NPC);
+         var mk:Boolean = t == uint(this.PICK_TYPE_MAP_MARKER);
+         var col:uint = this.hzsHostAcc;
+         var tx:Number = 14;
+         if(t == uint(this.PICK_TYPE_RESOURCE) && pa.sSymbol != null && String(pa.sSymbol).length > 0)
+         {
+            if(pa.uColor != undefined && uint(pa.uColor) > 0) { col = uint(pa.uColor); }
+            this.hzsHostLabel(p,String(pa.sSymbol),29,18,14,col);
+            tx = 58;
+         }
          var sub:String = "";
-         if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_MAP_MARKER) && pa.bIsDiscovered !== true) { sub = this.hzsHostLabUndisc; }
-         else if(pa.sBioscanType != null && String(pa.sBioscanType).length > 0 && uint(this.CurrentPickRefType) != uint(this.PICK_TYPE_NPC)) { sub = this.hzsHostTr("$" + String(pa.sBioscanType)); }
-         if(sub.length > 0) { this.hzsHostLabel(p,sub,14,32,13,0x96A6AE); }
-         var h:Number = sub.length > 0 ? 56 : 40;
-         this.hzsHostBox(p,w,h,10,this.hzsHostAcc,0.7);
+         if(mk && pa.bIsDiscovered !== true) { sub = this.hzsHostLabUndisc; }
+         else if(!mk && !np && pa.sBioscanType != null && String(pa.sBioscanType).length > 0)
+         {
+            sub = this.hzsHostTr("$" + String(pa.sBioscanType));
+            if(pa.uScanTypeProgressPct != undefined && t != uint(this.PICK_TYPE_RESOURCE)) { sub += "  ·  " + int(pa.uScanTypeProgressPct) + "% " + this.hzsHostLabScanned; }
+         }
+         var tf:TextField = this.hzsHostLabel(p,nm,tx,sub.length > 0 ? 8 : 16,15,0xFFFFFF);
+         var w:Number = Math.max(250,tf.width + tx + 16);
+         if(sub.length > 0) { this.hzsHostLabel(p,sub,tx,30,13,0x96A6AE); }
+         var h:Number = sub.length > 0 ? 56 : 52;
+         this.hzsHostBox(p,w,h,14,col,100 / 255);
+         if(t == uint(this.PICK_TYPE_RESOURCE) && pa.sSymbol != null && String(pa.sSymbol).length > 0)
+         {
+            p.graphics.beginFill(col,40 / 255);
+            p.graphics.drawRoundRect(12,13,34,26,12,12);
+            p.graphics.endFill();
+         }
+         var fx0:Number = 0;
+         if(!mk && !np)
+         {
+            var flg:Array = [];
+            if(pa.bIsContraband === true) { flg.push("CONTRABAND"); }
+            else if(pa.bIsStealing === true) { flg.push("STEALING"); }
+            if(pa.bIsTrackedForCrafting === true) { flg.push("TAGGED"); }
+            if(t == uint(this.PICK_TYPE_FAUNA)) { if(pa.bIsAlive === false) { flg.push("DEAD"); } else if(pa.bIsDiseased === true) { flg.push("DISEASED"); } }
+            var fi:int = 0;
+            while(fi < flg.length)
+            {
+               var fw:String = String(flg[fi]);
+               var fcol:uint = fw == "TAGGED" ? this.hzsHostAcc : (fw == "DEAD" ? 0x96A6AE : (fw == "DISEASED" ? 0xF2A93B : 0xFF5B5B));
+               var ft:TextField = this.hzsHostLabel(p,fw,fx0 + 12,-18,13,fcol);
+               var fcw:Number = ft.width + 24;
+               p.graphics.beginFill(fcol,46 / 255);
+               p.graphics.drawRoundRect(fx0,-28,fcw,26,13,13);
+               p.graphics.endFill();
+               fx0 += fcw + 6;
+               fi++;
+            }
+         }
          var cx:Number = this.stage.stageWidth * 0.5;
          var cy:Number = this.stage.stageHeight * 0.5;
          p.scaleX = p.scaleY = k;
@@ -2637,7 +2769,7 @@ package
          var txt:String = this.hzsHostLabRange + " " + this.hzsHostDistText(Number(this.hzsHostDistN)).toUpperCase();
          var tf:TextField = this.hzsHostLabel(p,txt,10,4,13,0xC4D2D9);
          var w:Number = tf.width + 20;
-         this.hzsHostBox(p,w,24,8,this.hzsHostAcc,0.55);
+         this.hzsHostBox(p,w,24,12,0xFFFFFF,0.1);
          var k:Number = HZS_LRG ? 1.07 : 1;
          p.scaleX = p.scaleY = k;
          p.x = Math.round(this.stage.stageWidth * 0.5 - w * k / 2);
@@ -2655,27 +2787,55 @@ package
          if(pa == null || pa.bIsDiscovered !== true) { return; }
          var y:Number = 12;
          var who:String = pa.sName != null ? this.hzsHostTr(String(pa.sName)) : "";
-         if(who.length > 0) { this.hzsHostLabel(p,who,16,y,16,0xFFFFFF); y += 24; }
+         if(who.length > 0) { this.hzsHostLabel(p,who,16,y,16,0xFFFFFF); y += 26; }
          this.hzsHostLabel(p,this.hzsHostLabInfo,16,y,13,this.hzsHostAcc); y += 22;
-         if(pa.sTemperment != null && String(pa.sTemperment).length > 0) { this.hzsHostLabel(p,this.hzsHostTr(String(pa.sTemperment)),16,y,14,0xFFFFFF); y += 20; }
+         var temp:String = pa.sTemperment != null ? this.hzsHostTr(String(pa.sTemperment)) : "";
+         if(temp.length > 0 && temp.charAt(0) != "$")
+         {
+            this.hzsHostLabel(p,this.hzsHostLabTemp,16,y,12,0xC4D2D9); y += 16;
+            this.hzsHostLabel(p,temp,16,y,15,0xFFFFFF); y += 22;
+         }
+         var rar:String = "";
+         if(t == uint(this.PICK_TYPE_FLORA) && pa.uRarity != null)
+         {
+            var ri:int = int(pa.uRarity);
+            if(ri == 1) { rar = "RARE"; }
+            else if(ri == 2) { rar = "EPIC"; }
+            else if(ri == 3) { rar = "LEGENDARY"; }
+            else if(ri == 4) { rar = "EXOTIC"; }
+         }
+         if(rar.length > 0)
+         {
+            this.hzsHostLabel(p,this.hzsHostLabRarity,16,y,12,0xC4D2D9); y += 16;
+            this.hzsHostLabel(p,rar,16,y,15,0xFFFFFF); y += 22;
+         }
+         var lines:Array = [];
          var det:Array = pa.PickRefDetailsA as Array;
          if(det != null)
          {
             var i:int = 0;
-            while(i < det.length && i < 8)
+            while(i < det.length && lines.length < 8)
             {
                var line:String = this.hzsHostTr(det[i] != null ? String(det[i]) : "");
-               if(line.length > 0 && line.charAt(0) != "$") { this.hzsHostLabel(p,line,16,y,14,0xFFFFFF); y += 18; }
+               if(line.length > 0 && line.charAt(0) != "$" && line != temp && lines.indexOf(line) < 0) { lines.push(line); }
                i++;
             }
          }
-         if(pa.sHarvestableString != null && String(pa.sHarvestableString).length > 0 && String(pa.sHarvestableString).charAt(0) != "$")
+         if(lines.length > 0)
          {
-            this.hzsHostLabel(p,this.hzsHostTr(String(pa.sHarvestableString)),16,y,14,this.hzsHostAcc);
-            y += 20;
+            this.hzsHostLabel(p,this.hzsHostLabRes,16,y,12,0xC4D2D9); y += 16;
+            var li:int = 0;
+            while(li < lines.length) { this.hzsHostLabel(p,String(lines[li]),16,y,14,0xFFFFFF); y += 18; li++; }
          }
+         var rawHv:String = pa.sHarvestableString != null ? String(pa.sHarvestableString) : "";
+         var hv:String = "";
+         if(pa.bIsHarvestable === true || (rawHv.length > 0 && rawHv.charAt(0) != "$")) { hv = this.hzsHostTr(rawHv); }
+         if(hv.length > 0 && hv.charAt(0) == "$") { hv = ""; }
+         if(hv.length > 0 && (hv == temp || lines.indexOf(hv) >= 0)) { hv = ""; }
+         if(hv.length > 0) { this.hzsHostLabel(p,this.hzsHostLabHarvest + "  " + hv,16,y,14,this.hzsHostAcc); y += 20; }
+         if(temp.length == 0 && lines.length == 0 && hv.length == 0 && rar.length == 0) { return; }
          var h:Number = y + 10;
-         this.hzsHostBox(p,340,h,10,this.hzsHostAcc,0.55);
+         this.hzsHostBox(p,340,h,18,0xFFFFFF,0.1,int(this.hzsHostAcc));
          this.hzsHostPlaceCard(p,340,h,this.hzsHostInfoX,this.hzsHostInfoY,this.hzsHostInfoK,false);
          p.visible = true;
       }
@@ -2685,9 +2845,12 @@ package
          this.hzsHostClearSpr(p);
          if(this.hzsAim === false) { return; }
          if(!(this.bDoingSocialScan || uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NPC))) { return; }
-         var y:Number = 12;
+         var w:Number = 400;
+         var x0:Number = 20;
          var who:String = this.hzsHostPA != null && this.hzsHostPA.sName != null ? this.hzsHostTr(String(this.hzsHostPA.sName)) : "";
-         if(who.length > 0) { this.hzsHostLabel(p,who,16,y,16,0xFFFFFF); y += 24; }
+         var rows:Array = [];
+         var selIdx:int = -1;
+         try { if(this.bDoingSocialScan && this.socialSpellList != null && this.socialSpellList.selectedEntry != null) { selIdx = int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(eSel:Error) { selIdx = -1; }
          try
          {
             if(this.hzsHostMD != null && this.hzsHostMD.aSocialSpells is Array)
@@ -2695,22 +2858,79 @@ package
                for each(var o:Object in this.hzsHostMD.aSocialSpells)
                {
                   if(o == null || o.bVisible !== true) { continue; }
-                  this.hzsHostLabel(p,String(o.sName) + "  " + String(int(o.uPercentSuccess)) + "%",16,y,14,0xFFFFFF);
-                  y += 18;
+                  rows.push([String(o.sName),int(o.uPercentSuccess),int(o.uDurationSecs),selIdx >= 0 && int(o.uSpellIndex) == selIdx ? 1 : 0]);
                }
             }
          }
          catch(eS:Error) { }
-         if(this.bPickHasBounty)
+         var hasB:Boolean = this.bPickHasBounty === true;
+         var settled:Boolean = this.hzsHostPA != null && uint(this.hzsHostPA.uPickRefType) == uint(this.CurrentPickRefType);
+         if(rows.length == 0 && !hasB)
          {
-            var amt:String = this.hzsHostPA != null && this.hzsHostPA.uBountyAmount != undefined ? String(this.hzsHostPA.uBountyAmount) : "";
-            this.hzsHostLabel(p,(this.bPickBountyAccepted ? this.hzsHostLabBountyOn : this.hzsHostLabBounty) + (amt.length > 0 ? "  " + amt : ""),16,y,14,this.hzsHostAcc);
-            y += 20;
+            if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NPC) && settled && this.hzsHostPA.bIsAlive !== false)
+            {
+               var ny:Number = 12;
+               if(who.length > 0) { this.hzsHostLabel(p,who,x0,ny,15,0xFFFFFF); ny += 24; }
+               this.hzsHostLabel(p,this.hzsHostLabPerson,x0,ny,13,this.hzsHostAcc);
+               this.hzsHostRight(p,this.hzsHostLabNoBounty + "  ·  " + this.hzsHostLabNoSkill,w - 18,ny,13,0xC4D2D9);
+               var nh:Number = Math.max(52,ny + 28);
+               this.hzsHostBox(p,w,nh,14,this.hzsHostAcc,100 / 255);
+               this.hzsHostPlaceCard(p,w,nh,this.hzsHostSocX,this.hzsHostSocY,this.hzsHostSocK,true);
+               p.visible = true;
+            }
+            return;
          }
-         if(y <= 12) { return; }
-         var h:Number = y + 8;
-         this.hzsHostBox(p,320,h,10,this.hzsHostAcc,0.55);
-         this.hzsHostPlaceCard(p,320,h,this.hzsHostSocX,this.hzsHostSocY,this.hzsHostSocK,true);
+         var y:Number = 12;
+         if(who.length > 0) { this.hzsHostLabel(p,who,x0,y,15,0xFFFFFF); y += 26; }
+         if(rows.length > 0)
+         {
+            this.hzsHostLabel(p,this.hzsHostLabSkills,x0,y,13,this.hzsHostAcc);
+            this.hzsHostRight(p,String(rows.length),w - 18,y,13,0x96A6AE);
+            y += 24;
+            var ri:int = 0;
+            while(ri < rows.length)
+            {
+               var r:Array = rows[ri] as Array;
+               var sel:Boolean = int(r[3]) == 1;
+               var pct:String = String(int(r[1])) + "%" + (int(r[2]) > 0 ? "  ·  " + this.hzsHostDur(int(r[2])) : "");
+               this.hzsHostLabel(p,this.hzsHostTr(String(r[0])),x0 + 4,y,14,sel ? 0xFFFFFF : 0xC4D2D9);
+               this.hzsHostRight(p,pct,w - 18,y,14,sel ? this.hzsHostAcc : 0x96A6AE);
+               y += 28;
+               ri++;
+            }
+         }
+         if(hasB)
+         {
+            var amtN:Number = this.hzsHostPA != null ? Number(this.hzsHostPA.uBountyAmount) : NaN;
+            var amt:String = isNaN(amtN) || amtN <= 0 ? "" : this.hzsHostNum(amtN) + " " + this.hzsHostUnitCr;
+            if(this.bPickBountyAccepted === true)
+            {
+               this.hzsHostLabel(p,this.hzsHostLabBountyOn,x0,y,14,0xF2A93B);
+               if(amt.length > 0) { this.hzsHostRight(p,amt,w - 18,y,15,0xF2A93B); }
+            }
+            else
+            {
+               var rx:Number = w - 18;
+               var bi:Object = this.hzsHostBtn("AButton_mc");
+               if(bi.vis === true && bi.en === true && String(bi.key).length > 0)
+               {
+                  var lt:TextField = this.hzsHostRight(p,String(bi.lab),w - 18,y,14,0xFFFFFF);
+                  var kw:Number = Math.max(26,String(bi.key).length * 10 + 16);
+                  var kx:Number = lt.x - 10 - kw;
+                  p.graphics.beginFill(0xF2A93B,0.12);
+                  p.graphics.drawRoundRect(kx,y - 4,kw,24,12,12);
+                  p.graphics.endFill();
+                  this.hzsHostLabel(p,String(bi.key),kx + 8,y,13,0xF2A93B);
+                  rx = kx - 10;
+               }
+               var e:Number = this.hzsHostLabel(p,this.hzsHostLabBounty,x0,y,13,0xF2A93B).width + x0;
+               if(amt.length > 0) { this.hzsHostLabel(p,amt,e + 12,y,17,0xF2A93B); }
+            }
+            y += 28;
+         }
+         var h:Number = y + 10;
+         this.hzsHostBox(p,w,h,18,0xFFFFFF,0.1,hasB ? 0xF2A93B : int(this.hzsHostAcc));
+         this.hzsHostPlaceCard(p,w,h,this.hzsHostSocX,this.hzsHostSocY,this.hzsHostSocK,true);
          p.visible = true;
       }
       // Purpose: leader from the MonocleMenu world tag to the reticle. HUDMenu does not draw this line.

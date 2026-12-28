@@ -40,14 +40,14 @@ expect(!/this\.hzsDirty = true/.test(R.fnText(DRAW, "hzHudScanRanges").body), "r
 expect(/hzsHostMarksI/.test(HOST) && /c !== this\.hzsHostMkI/.test(R.fnText(HOST, "hzsHideVanilla").body), "marker layers are named and skipped by the unnamed-clip hide");
 
 class Sprite {
-	constructor() { this.x = 0; this.y = 0; this.visible = true; this.alpha = 1; this.name = null; this.kids = []; this.parent = null; this.writes = 0; this.graphics = { ops: [], clears: 0, clear() { this.ops = []; this.clears++; }, lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() { this.ops.push(["lt"]); }, drawCircle() {}, drawRoundRect() {}, drawRect() {} }; this.mouseEnabled = true; this.mouseChildren = true; this.scaleX = 1; this.scaleY = 1; }
+	constructor() { this.x = 0; this.y = 0; this.visible = true; this.alpha = 1; this.name = null; this.kids = []; this.parent = null; this.writes = 0; this.graphics = { ops: [], clears: 0, clear() { this.ops = []; this.clears++; }, lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() { this.ops.push(["lt"]); }, drawCircle() {}, drawRoundRect() { this.ops.push(["rr"]); }, drawRect() {} }; this.mouseEnabled = true; this.mouseChildren = true; this.scaleX = 1; this.scaleY = 1; }
 	get numChildren() { return this.kids.length; }
 	addChild(c) { this.kids.push(c); c.parent = this; return c; }
 	getChildAt(i) { return this.kids[i]; }
 	removeChildAt(i) { return this.kids.splice(i, 1)[0]; }
 	removeChild(c) { const i = this.kids.indexOf(c); if (i >= 0) this.kids.splice(i, 1); c.parent = null; return c; }
 }
-function TextField() { this.width = 24; this.text = ""; this.textWidth = 30; this.textHeight = 16; this.mouseEnabled = true; this.selectable = true; this.embedFonts = false; this.setTextFormat = function () {}; }
+function TextField() { this.width = 24; this.text = ""; this.textWidth = 30; this.textHeight = 16; this.mouseEnabled = true; this.selectable = true; this.embedFonts = false; this.setTextFormat = function () {}; Object.defineProperty(this, "width", { get() { return Math.max(24, String(this.text || "").length * 8); }, set() {} }); }
 function TextFormat(font, size, color) { this.font = font; this.size = size; this.color = color; }
 const TextFieldAutoSize = { CENTER: "center" };
 function Point(x, y) { this.x = x || 0; this.y = y || 0; }
@@ -256,6 +256,41 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	const social = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 	host.hzsHostPlaceCard(social, 320, 80, "-1", "-1", 1, true);
 	expect(social.x === Math.round(1920 - 40 - 320) && social.y === Math.round(1080 - 40 - 80), "default Social stays at the bottom-right corner");
+	host.hzsHostPlaceCard(social, 400, 52, "C-229", "B230", 0.7, true);
+	expect(social.x === Math.round(1920 * 0.5 - 400 * 0.7 * 0.5 - 229) && social.y === Math.round(1080 - 40 - 230 - 52 * 0.7), "saved ScanSocial C-229 / B230 keeps the arranged person-strip spot");
+
+	for (const n of ["hzsHostBox", "hzsHostLabel", "hzsHostRight", "hzsHostClearSpr", "hzsHostPaintSocial", "hzsHostTr", "hzsHostFaceOf", "hzsHostBtn", "hzsHostNum", "hzsHostDur"]) bindKeepNew(host, HOST, n);
+	host.hzsHostFaceOf = function () { return "$MAIN_Font"; };
+	host.hzsHostTr = function (s) { return s; };
+	host.hzsHostBtn = function () { return { vis: false, en: false, lab: "", key: "", font: null }; };
+	host.hzsHostLabPerson = "PERSON";
+	host.hzsHostLabNoBounty = "NO BOUNTY";
+	host.hzsHostLabNoSkill = "NO SOCIAL SKILL TO USE";
+	host.hzsHostLabSkills = "SOCIAL SKILLS";
+	host.hzsHostLabBounty = "BOUNTY";
+	host.hzsHostLabBountyOn = "BOUNTY ACCEPTED";
+	host.hzsHostUnitCr = "CR";
+	host.hzsHostSocX = "-1";
+	host.hzsHostSocY = "-1";
+	host.hzsHostSocK = 1;
+	host.hzsAim = true;
+	host.bDoingSocialScan = false;
+	host.bPickHasBounty = false;
+	host.bPickBountyAccepted = false;
+	host.CurrentPickRefType = 4;
+	host.PICK_TYPE_NPC = 4;
+	host.hzsHostPA = { sName: "Ship Services Technician", uPickRefType: 4, bIsAlive: true, uBountyAmount: 0 };
+	host.hzsHostMD = { aSocialSpells: [] };
+	host.hzsHoverSoc = new Sprite();
+	host.hzsHostPaintSocial();
+	const socTexts = host.hzsHoverSoc.kids.map((k) => k.text);
+	expect(socTexts.indexOf("Ship Services Technician") >= 0 && socTexts.indexOf("PERSON") >= 0 && socTexts.some((t) => String(t).indexOf("NO BOUNTY") >= 0), "a scanned person with no bounty shows PERSON and NO BOUNTY");
+	expect(host.hzsHoverSoc.graphics.ops.some((op) => op[0] === "rr") && !host.hzsHoverSoc.graphics.ops.some((op) => op[0] === "lt"), "the person strip uses a rounded fill, not a chamfered line");
+	host.bPickHasBounty = true;
+	host.hzsHostPA.uBountyAmount = 650;
+	host.hzsHostPaintSocial();
+	const bountyTexts = host.hzsHoverSoc.kids.map((k) => k.text);
+	expect(bountyTexts.indexOf("BOUNTY") >= 0 && bountyTexts.some((t) => String(t).indexOf("650") >= 0), "a bounty target shows BOUNTY and the credit amount");
 }
 
 R.finish("scanner_motion");
