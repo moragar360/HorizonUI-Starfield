@@ -2426,7 +2426,7 @@ scenario("the pill editor refuses a fourth pin with the warning instead of takin
 	const e5 = w2.open(w2.h.pills.byId("h"));
 	expect(e5.sw() === "ON", "a pinned pill of another tab opens with the switch on");
 	e5.press("applies", 1);
-	expect(e5.sw() === "OFF" && e5.ed.draft.inRow === false && e5.texts().indexOf(MAX_PIN_WARNING) >= 0, "ALL TABS on a pinned pill takes the pin off when a bar it would join is full, with the warning (" + e5.texts().filter((x) => /pinned/.test(x)).join(" | ") + ")");
+	expect(e5.sw() === "OFF" && e5.ed.draft.inRow === false && e5.ed.problem === "" && e5.texts().indexOf(MAX_PIN_WARNING) < 0 && e5.texts().indexOf("Matches 2 parts") >= 0, "ALL TABS on a pinned pill takes the pin off when a bar it would join is full, and Matches stays in view (" + e5.texts().filter((x) => /pinned|Matches/.test(x)).join(" | ") + ")");
 	// A full bar of another tab is named, and the longer warning takes its own row above the buttons.
 	const w5 = world([own("h1", "H1", "GravDrives", true), own("h2", "H2", "GravDrives", true), own("h3", "H3", "GravDrives", true), own("h4", "H4", "GravDrives", false)]);
 	const e8 = w5.open(w5.h.pills.byId("h4"));
@@ -2443,6 +2443,42 @@ scenario("the pill editor refuses a fourth pin with the warning instead of takin
 	expect(e6.sw() === "OFF", "a pill flagged past the limit opens with the switch off, as the bar draws it");
 	const e7 = w4.open(w4.h.pills.byId("b"));
 	expect(e7.sw() === "ON" && e7.ed.pinBlocked() === "", "and a pinned pill of that tab is still pinned, with nothing for Save to refuse");
+});
+
+scenario("ALL TABS with a full bar on another tab unpins and leaves Matches visible", () => {
+	const t = load();
+	harness.loadClass(path.join(asDir, "HsbJson.as"), t.env);
+	const Editor = harness.loadClass(path.join(asDir, "HsbPillEditor.as"), t.env);
+	t.env.HsbBrowser = t.Browser.statics;
+	const own = (id, name, tab, pinned) => Object.assign(barPill(id, name, pinned), { tabs: [tab] });
+	const h = header(t, { pills: [own("c1", "C1", "Cockpits", true), own("c2", "C2", "Cockpits", true), own("c3", "C3", "Cockpits", true), own("w1", "Weapon", "Weapons", false)] });
+	h.b.tabNameFor = (k) => String(k);
+	h.b.tabKeyNow = () => "Weapons";
+	h.b.tabLabel = () => "Weapons";
+	h.b.countMatches = () => 1;
+	h.b.countUnchecked = () => 0;
+	h.b.countShown = () => 1;
+	h.b.countReach = () => 1;
+	h.b.statNames = () => ({});
+	const hub = Object.assign({}, h.hub, { beginText() {}, endText() {}, note() {}, settle() {}, syncLog() {}, padUi: 0, dControls: [], kit: t.kit, textOwner: null, savePills: () => true, closePop() {} });
+	t.Model.statics.clean = (p) => JSON.parse(JSON.stringify(p));
+	const ed = screen.build(t.Box, Editor, [t.kit], false);
+	const draft = { id: "", name: "New", tabs: ["Weapons"], match: "all", inRow: true, rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }], columns: null };
+	Object.assign(ed, { kit: t.kit, hsb: hub, browser: h.b, orig: null, draft, tabId: "Weapons", tabName: "Weapons" });
+	ed.startPin();
+	ed.paint();
+	expect(ed.draft.inRow === true, "Weapons has room, so the new pill starts pinned");
+	ed.problem = "";
+	ed.setScope(true);
+	ed.paint();
+	const texts = screen.textsOf(ed).map((f) => String(f.text));
+	expect(ed.draft.inRow === false && ed.problem === "", "ALL TABS takes the pin off and clears the warning (inRow " + ed.draft.inRow + ", problem \"" + ed.problem + "\")");
+	expect(texts.indexOf("Matches 1 part") >= 0 && texts.every((x) => x.indexOf("Max 3 pinned") < 0), "Matches stays visible and the red pin warning is not drawn (" + texts.filter((x) => /pinned|Matches|OFF|ON/.test(x)).join(" | ") + ")");
+	ed.problem = "";
+	ed.pressPin();
+	ed.paint();
+	const warned = screen.textsOf(ed).map((f) => String(f.text));
+	expect(ed.draft.inRow === false && warned.some((x) => x.indexOf("Max 3 pinned on Cockpits") >= 0), "pressing PIN to turn it on is what shows the full-bar warning (" + warned.filter((x) => /pinned/.test(x)).join(" | ") + ")");
 });
 
 // ---- 4f. folding the sub-panels: one, any, all ----------------------------------------------

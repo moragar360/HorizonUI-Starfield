@@ -70,22 +70,29 @@ package
       private function pressPin():void
       {
          if(this.draft.inRow == false && this.pinBlocked().length > 0) { this.problem = this.pinBlocked(); }
-         else { this.draft.inRow = this.draft.inRow == false; }
+         else
+         {
+            this.draft.inRow = this.draft.inRow == false;
+            // Turning the pin off is not a refused pin. The Matches line stays in view.
+            if(this.draft.inRow == false) { this.problem = ""; }
+         }
       }
 
       // Purpose: the APPLIES TO choice. Inputs: true for ALL TABS, false for the
       //    open tab. Outputs: draft.tabs. The pin goes with the pill to the bars of
-      //    its new tabs: when one of them is full the pin comes off and problem
-      //    holds the warning. Dependencies: pinBlocked. Runs on a press only.
-      // Author: Moragar. Last modified: 2026-12-13.
+      //    its new tabs: when one of them is full the pin comes off. The warning is
+      //    not left on screen, because the pin is now off and Matches has to stay
+      //    visible. The warning is shown only when the player presses PIN to turn
+      //    it on and a bar is full. Dependencies: pinBlocked. Runs on a press only.
+      // Author: Moragar. Last modified: 2026-12-28.
       private function setScope(param1:Boolean):void
       {
          this.draft.tabs = param1 ? ["*"] : [this.tabId];
          if(this.draft.inRow != false && this.pinBlocked().length > 0)
          {
             this.draft.inRow = false;
-            this.problem = this.pinBlocked();
          }
+         this.problem = "";
       }
 
       private function rules():Array

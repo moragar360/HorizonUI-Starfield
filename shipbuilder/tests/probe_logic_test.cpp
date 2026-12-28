@@ -3519,8 +3519,9 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(FunctionBody(browser, "kindOf"), "subtype") && Has(FunctionBody(browser, "kindOf"), "param1.partType") &&
 			Has(FunctionBody(browser, "tagOf"), "return tag.length > 0 ? tag : NO_TAG;") &&
 			InOrder(FunctionBody(browser, "groupName"), {"if(param2 == \"tag\") { return this.tagOf(param1); }", "if(param2 == \"type\" || param2 == \"both\") { return this.kindOf(param1); }", "return String(param1.maker);"}) &&
-			Has(FunctionBody(browser, "rebuild"), "var m:String = this.groupName(rest[i],mode);") &&
-			Has(FunctionBody(browser, "rebuild"), "if(a == \"Other\" || a == NO_TAG) { return 1; }") &&
+			Has(FunctionBody(browser, "appendModeGroups"), "var m:String = this.groupName(param3[i],param4);") &&
+			Has(FunctionBody(browser, "appendModeGroups"), "if(a == \"Other\" || a == NO_TAG) { return 1; }") &&
+			Has(FunctionBody(browser, "rebuild"), "this.appendModeGroups(out,order,rest,mode,finding);") &&
 			InOrder(FunctionBody(browser, "ensureVisible"), {"var gname:String = this.groupName(r,mode);", "this.openGroup(this.groupKey(\"m:\" + gname));",
 				"else if(mode == \"both\") { this.openGroup(this.groupKey(\"k:\" + gname + \"|\" + String(r.maker))); }"}) &&
 			Has(FunctionBody(browser, "openSort"), "if(cols.indexOf(\"tag\") < 0) { items.push({\"label\":this.columnLabel(\"tag\"),\"id\":\"sort\",\"data\":\"tag\",\"on\":this.sortCol == \"tag\"}); }") &&
@@ -5274,17 +5275,23 @@ static void CheckRound6Follow(const fs::path& root)
 	// Find opens the groups that hold matches.
 	const std::string rebuild = FunctionBody(browser, "rebuild");
 	Expect(InOrder(rebuild, {"var finding:Boolean = this.findText.length > 0;", "var mode:String = this.hsb.groupMode;",
-							   "var openG:Boolean = finding || this.groupOpen(makerKey);", "this.appendBucket(out,order,loose,\"u:\");",
+							   "this.appendModeGroups(out,order,rest,mode,finding);", "this.appendBucket(out,order,loose,\"u:\");",
 							   "this.unsortedShown = loose.length;", "this.movedAway = shown.length - rest.length - loose.length;",
 							   "this.appendBucket(out,order,moved,\"c:\");", "this.closedRows = order.length - leafN;"}) &&
-			   Has(rebuild, "var openS:Boolean = finding || this.groupOpen(key);") &&
+			   Has(FunctionBody(browser, "appendModeGroups"), "var openG:Boolean = param5 ? this.findOpen(makerKey) : this.groupOpen(makerKey);") &&
+			   Has(FunctionBody(browser, "appendModeGroups"), "var openS:Boolean = param5 ? this.findOpen(key) : this.groupOpen(key);") &&
+			   Has(FunctionBody(browser, "findOpen"), "if(this.open[param1] == null) { return true; }") &&
 			   Has(FunctionBody(browser, "groupOpen"), "return this.upgrade ? this.open[param1] != true : this.open[param1] == true;"),
 		"parts with no maker stay after the maker groups, and Find opens the groups it matches in");
 	Expect(InOrder(rebuild, {"this.closedRows = 0;", "this.unsortedShown = 0;", "this.movedAway = 0;", "this.movedAwayAll = 0;", "this.shownRows = shown;"}),
 		"the status counts start over on every rebuild, including the saved and Find views");
 	const std::string bucket = FunctionBody(browser, "appendBucket");
-	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 || (param4 == \"u:\" || param4 == \"t:\" ? this.open[key] != true : this.open[key] == true);"),
+	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 ? this.findBucketOpen(key,param4) : (param4 == \"u:\" || param4 == \"t:\" ? this.open[key] != true : this.open[key] == true);"),
 		"Unsorted and the groups from other tabs are open until the player closes them; moved-here groups stay closed until opened");
+	Expect(Has(FunctionBody(browser, "rebuildFind"), "this.appendModeGroups(out,order,rest,mode,true);") &&
+			   Has(FunctionBody(browser, "rebuildFind"), "var openG:Boolean = this.open[catKey] != true;") &&
+			   Has(FunctionBody(browser, "onAct", "override internal"), "this.open[groupId] = this.findClosedFlag(groupId);"),
+		"an every-category search uses the group mode, and a closed search group stays closed");
 	Expect(Has(FunctionBody(browser, "ensureVisible"), "if(this.open[\"u:Unsorted\"] == true) { this.open[\"u:Unsorted\"] = false; this.rebuild(); }"),
 		"bringing an Unsorted part into view opens the group under the open-until-closed flag");
 
@@ -6626,8 +6633,8 @@ static void CheckUpgradeList(const fs::path& repo, const fs::path& root)
 	Expect(Has(browser, "private static const UPGRADE_GROUP:String = \"up:\";") &&
 			Has(FunctionBody(browser, "groupKey"), "return this.upgrade ? UPGRADE_GROUP + param1 : param1;") &&
 			InOrder(FunctionBody(browser, "openGroup"), {"if(this.groupOpen(param1)) { return; }", "this.open[param1] = !this.upgrade;", "this.rebuild();"}) &&
-			Has(rebuild, "var makerKey:String = this.groupKey(\"m:\" + maker);") &&
-			Has(rebuild, "var key:String = this.groupKey((mode == \"maker\" ? \"s:\" : \"k:\") + maker + \"|\" + sg.size);") &&
+			Has(FunctionBody(browser, "appendModeGroups"), "var makerKey:String = this.groupKey(\"m:\" + maker);") &&
+			Has(FunctionBody(browser, "appendModeGroups"), "var key:String = this.groupKey((param4 == \"maker\" ? \"s:\" : \"k:\") + maker + \"|\" + sg.size);") &&
 			CountOf(FunctionBody(browser, "ensureVisible"), "this.openGroup(this.groupKey(") == 3,
 		"the groups of the upgrade list are open until closed and keep their flags apart from the Add Parts groups");
 	Expect(Has(FunctionBody(browser, "reachView"), "!this.upgrade") && Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade && !this.findInPills();") &&
@@ -7426,8 +7433,8 @@ static void CheckHeaderSubPanels(const fs::path& root)
 			InOrder(FunctionBody(editor, "startPin"), {"if(this.orig == null) { this.draft.inRow = this.pinBlocked().length == 0; }",
 				"else { this.draft.inRow = this.hsb.pills.isPinned(String(this.draft.id),HsbPillModel.pinTab(this.draft,this.tabId)); }"}) &&
 			InOrder(eact, {"this.problem = \"\";", "case \"applies\": this.setScope(int(param2) == 1); break;", "case \"inrow\": this.pressPin(); break;"}) &&
-			InOrder(FunctionBody(editor, "setScope"), {"this.draft.tabs = param1 ? [\"*\"] : [this.tabId];", "if(this.draft.inRow != false && this.pinBlocked().length > 0)", "this.draft.inRow = false;", "this.problem = this.pinBlocked();"}) &&
-			InOrder(FunctionBody(editor, "pressPin"), {"if(this.draft.inRow == false && this.pinBlocked().length > 0) { this.problem = this.pinBlocked(); }", "else { this.draft.inRow = this.draft.inRow == false; }"}) &&
+			InOrder(FunctionBody(editor, "setScope"), {"this.draft.tabs = param1 ? [\"*\"] : [this.tabId];", "if(this.draft.inRow != false && this.pinBlocked().length > 0)", "this.draft.inRow = false;", "this.problem = \"\";"}) &&
+			InOrder(FunctionBody(editor, "pressPin"), {"if(this.draft.inRow == false && this.pinBlocked().length > 0) { this.problem = this.pinBlocked(); }", "this.draft.inRow = this.draft.inRow == false;", "if(this.draft.inRow == false) { this.problem = \"\"; }"}) &&
 			Has(FunctionBody(editor, "save"), "if(this.problem.length == 0 && this.draft.inRow != false) { this.problem = this.pinBlocked(); }") &&
 			InOrder(FunctionBody(editor, "pinBlocked"), {"this.hsb.pills.pinBlock(this.draft,HsbPillModel.pinTab(this.draft,this.tabId));", "return tab != null ? this.browser.pinWarning(tab) : \"\";"}),
 		"the pill editor refuses a fourth pin with the warning, takes the pin off when a new scope has no place, starts a new pill unpinned on a full bar, and checks again at Save");

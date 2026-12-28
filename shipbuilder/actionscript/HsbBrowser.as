@@ -1130,6 +1130,44 @@ package
          return this.upgrade ? this.open[param1] != true : this.open[param1] == true;
       }
 
+      // Purpose: whether a search group is open. A match has to be in view, so an
+      //    unset flag starts the group open. After the player closes it, the flag
+      //    is the closed value for that group and the group stays closed until the
+      //    next press. Maker, type, tag and moved-here groups close on false.
+      //    Unsorted, From, and category search groups close on true.
+      // Inputs: the group key. Outputs: true when the search list shows its rows.
+      // Dependencies: groupOpen. Runs while Find has text, never per frame.
+      // Author: Moragar. Last modified: 2026-12-28.
+      private function findOpen(param1:String):Boolean
+      {
+         if(this.open[param1] == null) { return true; }
+         return this.groupOpen(param1);
+      }
+
+      // Purpose: the flag a search press writes when it closes a group that Find
+      //    opened with no flag of its own. Inputs: the group key. Outputs: true
+      //    when that group's closed state is the true flag, else false.
+      // Dependencies: none. Runs on a group press only.
+      // Author: Moragar. Last modified: 2026-12-28.
+      private function findClosedFlag(param1:String):Boolean
+      {
+         if(this.upgrade) { return true; }
+         return param1.indexOf("u:") == 0 || param1.indexOf("t:") == 0 || param1.indexOf("f:") == 0 || param1.indexOf("p:") == 0;
+      }
+
+      // Purpose: whether a search bucket (Unsorted, Moved here, From) is open.
+      //    Unset starts open. A later flag uses the same closed value the bucket
+      //    uses when Find is empty.
+      // Inputs: the bucket key and its prefix. Outputs: true when its rows show.
+      // Dependencies: none. Runs while Find has text.
+      // Author: Moragar. Last modified: 2026-12-28.
+      private function findBucketOpen(param1:String, param2:String):Boolean
+      {
+         if(this.open[param1] == null) { return true; }
+         if(param2 == "u:" || param2 == "t:") { return this.open[param1] != true; }
+         return this.open[param1] == true;
+      }
+
       // Opens the group under a flag key and builds the list again, when it was closed.
       private function openGroup(param1:String):void
       {
@@ -3971,80 +4009,13 @@ package
             i++;
          }
          // Find in this tab opens every group that holds a match, so a match is never
-         // only a closed header.
+         // only a closed header. A group the player then closes stays closed.
          var finding:Boolean = this.findText.length > 0;
          var mode:String = this.hsb.groupMode;
          this.soleTypeKey = "";
          if(mode != "off" && !this.grid && !this.readOnly)
          {
-            var makers:Array = [];
-            var groups:Object = {};
-            i = 0;
-            while(i < rest.length)
-            {
-               var m:String = this.groupName(rest[i],mode);
-               if(groups[m] == null) { groups[m] = []; makers.push(m); }
-               (groups[m] as Array).push(rest[i]);
-               i++;
-            }
-            makers.sort(function(a:String, b:String):int
-            {
-               if(a == "Unsorted") { return 1; }
-               if(b == "Unsorted") { return -1; }
-               if(a == "Other" || a == NO_TAG) { return 1; }
-               if(b == "Other" || b == NO_TAG) { return -1; }
-               return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
-            });
-            // One named type, such as every weapon on WEAPONS: open that type so the
-            // maker subgroups are in the list. Unsorted stays its own group. A flag
-            // the player already set is left alone, including an explicit close.
-            this.soleTypeKey = "";
-            if(mode == "both" && !this.upgrade && makers.length == 1)
-            {
-               this.soleTypeKey = this.groupKey("m:" + String(makers[0]));
-            }
-            var g:int = 0;
-            while(g < makers.length)
-            {
-               var maker:String = String(makers[g]);
-               var parts:Array = groups[maker] as Array;
-               var makerKey:String = this.groupKey("m:" + maker);
-               var openG:Boolean = finding || this.groupOpen(makerKey);
-               out.push({"type":"group","key":makerKey,"label":maker,"rows":parts,"open":openG,"depth":0});
-               var subs:Array = mode == "both" ? this.makerGroups(parts) : this.subGroups(parts);
-               var s:int = 0;
-               while(s < subs.length)
-               {
-                  var sg:Object = subs[s];
-                  var nest:Boolean = mode == "maker" ? (sg.rows.length >= 2 && this.sizesOnTab) : (mode == "both" && subs.length >= 2);
-                  if(nest)
-                  {
-                     var key:String = this.groupKey((mode == "maker" ? "s:" : "k:") + maker + "|" + sg.size);
-                     var openS:Boolean = finding || this.groupOpen(key);
-                     var subName:String = mode == "maker" ? this.subLabel(sg.size) : String(sg.size);
-                     if(openG) { out.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
-                     var r:int = 0;
-                     while(r < sg.rows.length)
-                     {
-                        order.push(sg.rows[r]);
-                        if(openG && openS) { out.push({"type":"leaf","row":sg.rows[r],"depth":2,"short":this.shortName(sg.rows[r],true)}); }
-                        r++;
-                     }
-                  }
-                  else
-                  {
-                     var q:int = 0;
-                     while(q < sg.rows.length)
-                     {
-                        order.push(sg.rows[q]);
-                        if(openG) { out.push({"type":"leaf","row":sg.rows[q],"depth":1,"short":this.shortName(sg.rows[q],false)}); }
-                        q++;
-                     }
-                  }
-                  s++;
-               }
-               g++;
-            }
+            this.appendModeGroups(out,order,rest,mode,finding);
          }
          else
          {
@@ -4080,6 +4051,86 @@ package
          this.checkKeyRow();
       }
 
+      // Purpose: list rows under the headers the group mode names. rebuild and
+      //    rebuildFind both call this, so BY TYPE, BY MAKER, TYPE + MAKER and BY TAG
+      //    draw the same headers in the tab list and in an every-category search.
+      // Inputs: the output list, the leaf order, the rows, the mode, and whether
+      //    Find is narrowing the list. Outputs: headers and the rows of open groups.
+      //    A search group starts open while its flag is unset.
+      // Dependencies: groupName, groupKey, groupOpen, findOpen, makerGroups, subGroups.
+      // Author: Moragar. Last modified: 2026-12-28.
+      private function appendModeGroups(param1:Array, param2:Array, param3:Array, param4:String, param5:Boolean):void
+      {
+         var makers:Array = [];
+         var groups:Object = {};
+         var i:int = 0;
+         while(i < param3.length)
+         {
+            var m:String = this.groupName(param3[i],param4);
+            if(groups[m] == null) { groups[m] = []; makers.push(m); }
+            (groups[m] as Array).push(param3[i]);
+            i++;
+         }
+         makers.sort(function(a:String, b:String):int
+         {
+            if(a == "Unsorted") { return 1; }
+            if(b == "Unsorted") { return -1; }
+            if(a == "Other" || a == NO_TAG) { return 1; }
+            if(b == "Other" || b == NO_TAG) { return -1; }
+            return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+         });
+         // One named type, such as every weapon on WEAPONS: open that type so the
+         // maker subgroups are in the list. Unsorted stays its own group. A flag
+         // the player already set is left alone, including an explicit close.
+         this.soleTypeKey = "";
+         if(param4 == "both" && !this.upgrade && makers.length == 1)
+         {
+            this.soleTypeKey = this.groupKey("m:" + String(makers[0]));
+         }
+         var g:int = 0;
+         while(g < makers.length)
+         {
+            var maker:String = String(makers[g]);
+            var parts:Array = groups[maker] as Array;
+            var makerKey:String = this.groupKey("m:" + maker);
+            var openG:Boolean = param5 ? this.findOpen(makerKey) : this.groupOpen(makerKey);
+            param1.push({"type":"group","key":makerKey,"label":maker,"rows":parts,"open":openG,"depth":0});
+            var subs:Array = param4 == "both" ? this.makerGroups(parts) : this.subGroups(parts);
+            var s:int = 0;
+            while(s < subs.length)
+            {
+               var sg:Object = subs[s];
+               var nest:Boolean = param4 == "maker" ? (sg.rows.length >= 2 && this.sizesOnTab) : (param4 == "both" && subs.length >= 2);
+               if(nest)
+               {
+                  var key:String = this.groupKey((param4 == "maker" ? "s:" : "k:") + maker + "|" + sg.size);
+                  var openS:Boolean = param5 ? this.findOpen(key) : this.groupOpen(key);
+                  var subName:String = param4 == "maker" ? this.subLabel(sg.size) : String(sg.size);
+                  if(openG) { param1.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
+                  var r:int = 0;
+                  while(r < sg.rows.length)
+                  {
+                     param2.push(sg.rows[r]);
+                     if(openG && openS) { param1.push({"type":"leaf","row":sg.rows[r],"depth":2,"short":this.shortName(sg.rows[r],true)}); }
+                     r++;
+                  }
+               }
+               else
+               {
+                  var q:int = 0;
+                  while(q < sg.rows.length)
+                  {
+                     param2.push(sg.rows[q]);
+                     if(openG) { param1.push({"type":"leaf","row":sg.rows[q],"depth":1,"short":this.shortName(sg.rows[q],false)}); }
+                     q++;
+                  }
+               }
+               s++;
+            }
+            g++;
+         }
+      }
+
       // Purpose: add one group per category, or the Unsorted group. Moved-here groups
       //    are closed until opened; Unsorted is open until closed, and so are the
       //    groups of parts a pill names on other tabs ("t:", one per category or tab,
@@ -4104,8 +4155,9 @@ package
             var parts:Array = by[name] as Array;
             var key:String = param4 + name;
             // Unsorted is open until the player closes it (true here means closed); the
-            // group toggle flips the same flag. Find opens it while it holds a match.
-            var openG:Boolean = this.findText.length > 0 || (param4 == "u:" || param4 == "t:" ? this.open[key] != true : this.open[key] == true);
+            // group toggle flips the same flag. Find opens it while it holds a match,
+            // and a close during Find stays closed until the next press.
+            var openG:Boolean = this.findText.length > 0 ? this.findBucketOpen(key,param4) : (param4 == "u:" || param4 == "t:" ? this.open[key] != true : this.open[key] == true);
             param1.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
             var r:int = 0;
             while(r < parts.length)
@@ -6594,8 +6646,8 @@ package
                      hit.id = "find:c" + hits.length;
                      // A Find hit selects on landing, as before; only a saved-list row places.
                      hit.findOnly = true;
-                     // The group is where Horizon lists it: a moved part under its new category.
-                     if(String(hit.category).length == 0) { hit.category = cacheTab; }
+                     // Leave category as the player's category. BY TYPE reads partType
+                     // when category is empty. The category fallback uses findTab.
                      hits.push(hit);
                   }
                }
@@ -6639,30 +6691,55 @@ package
          this.hsb.note("FIND every category saved=" + this.partCacheN + " list=" + (this.catalog != null ? this.catalog.length : 0) + " seen=" + this.seenCount + " hits=" + hits.length);
          var out:Array = [];
          var order:Array = [];
-         var names:Array = [];
-         var by:Object = {};
-         i = 0;
-         while(i < hits.length)
+         var mode:String = this.hsb.groupMode;
+         // Grouping off keeps the category headers. Any other mode uses the same
+         // headers the tab list uses, so BY MAKER during a search is still BY MAKER.
+         if(mode != "off" && !this.grid && !this.readOnly)
          {
-            var label:String = String(hits[i].category);
-            if(by[label] == null) { by[label] = []; names.push(label); }
-            (by[label] as Array).push(hits[i]);
-            i++;
-         }
-         var g:int = 0;
-         while(g < names.length)
-         {
-            var catName:String = String(names[g]);
-            var parts:Array = by[catName] as Array;
-            out.push({"type":"group","key":"f:" + catName,"label":catName,"rows":parts,"open":true,"depth":0});
-            var r:int = 0;
-            while(r < parts.length)
+            var rest:Array = [];
+            var loose:Array = [];
+            i = 0;
+            while(i < hits.length)
             {
-               order.push(parts[r]);
-               out.push({"type":"leaf","row":parts[r],"depth":1,"short":String(parts[r].name)});
-               r++;
+               var hitMaker:String = hits[i].maker != null ? String(hits[i].maker) : "";
+               if(hitMaker.length == 0 || hitMaker == "Unsorted") { loose.push(hits[i]); }
+               else { rest.push(hits[i]); }
+               i++;
             }
-            g++;
+            this.appendModeGroups(out,order,rest,mode,true);
+            this.appendBucket(out,order,loose,"u:");
+         }
+         else
+         {
+            var names:Array = [];
+            var by:Object = {};
+            i = 0;
+            while(i < hits.length)
+            {
+               var label:String = String(hits[i].category).length > 0 ? String(hits[i].category) : String(hits[i].findTab);
+               if(by[label] == null) { by[label] = []; names.push(label); }
+               (by[label] as Array).push(hits[i]);
+               i++;
+            }
+            var g:int = 0;
+            while(g < names.length)
+            {
+               var catName:String = String(names[g]);
+               var parts:Array = by[catName] as Array;
+               var catKey:String = "f:" + catName;
+               // Unset starts open so the matches are in view. A press that closes
+               // the header writes true, and the group stays closed until pressed again.
+               var openG:Boolean = this.open[catKey] != true;
+               out.push({"type":"group","key":catKey,"label":catName,"rows":parts,"open":openG,"depth":0});
+               var r:int = 0;
+               while(r < parts.length)
+               {
+                  order.push(parts[r]);
+                  if(openG) { out.push({"type":"leaf","row":parts[r],"depth":1,"short":String(parts[r].name)}); }
+                  r++;
+               }
+               g++;
+            }
          }
          this.shownRows = hits;
          this.flat = out;
@@ -7315,8 +7392,14 @@ package
             case "group":
                // The sole TYPE + MAKER type starts open with no flag. The first press
                // closes it; a later press uses the same flip as every other group.
+               // A search group also starts open with no flag. Its first press writes
+               // the closed flag for that group, so the next rebuild keeps it closed.
                var groupId:String = String(param2);
-               if(!this.upgrade && this.open[groupId] == null && groupId == this.soleTypeKey && this.soleTypeKey.length > 0)
+               if(this.findText.length > 0 && this.open[groupId] == null)
+               {
+                  this.open[groupId] = this.findClosedFlag(groupId);
+               }
+               else if(!this.upgrade && this.open[groupId] == null && groupId == this.soleTypeKey && this.soleTypeKey.length > 0)
                {
                   this.open[groupId] = false;
                }

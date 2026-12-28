@@ -5222,6 +5222,68 @@ scenario("Class rules treat a checked no-class part as a fail, and Matches count
 	expect(w.Browser.statics.uncheckedNote("en", 0) === "", "no suffix when every part is checked");
 });
 
+scenario("search follows BY TYPE, BY MAKER and TYPE + MAKER, and a closed search group stays closed", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(1, "Door Hab"), part(2, "Door Bay")] },
+		{ name: "Weapons", parts: [part(3, "Door Gun"), part(4, "Door Rifle")] },
+	];
+	const makers = {
+		1: "Deimos\tHab\t\t",
+		2: "Nova Galactic\tHab\t\t",
+		3: "Deimos\tWeapon\t\t",
+		4: "Horizon Defense\tWeapon\t\t",
+	};
+	const heads = (w) => w.browser.flat.filter((f) => f.type !== "leaf").map((f) => String(f.label) + (f.open ? "" : " closed"));
+	const leaves = (w) => w.browser.flat.filter((f) => f.type === "leaf").map((f) => String(f.row.name));
+	const search = (w, all) => {
+		w.browser.findAll = all;
+		w.browser.findPill = false;
+		w.browser.onAct("find");
+		for (const ch of "door") w.browser.onChar(ch.charCodeAt(0));
+		w.browser.applyFind();
+	};
+	for (const scope of [false, true]) {
+		const where = scope ? "ALL CATEGORIES" : "THIS CATEGORY";
+		for (const mode of ["type", "maker", "both"]) {
+			const w = makeWorld({ tabs, start: 0, makers, answerAll: true });
+			w.hub.groupMode = mode;
+			w.game.show();
+			w.browser.onAct("cat", String(w.tile(["Weapons"]).id));
+			w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+			search(w, scope);
+			const shown = heads(w);
+			if (mode === "maker") expect(shown.indexOf("Deimos") >= 0 && shown.indexOf("Hab") < 0 && shown.indexOf("Habs") < 0, where + " BY MAKER lists maker headers (" + shown.join(" | ") + ")");
+			if (mode === "type") expect((shown.indexOf("Hab") >= 0 || shown.indexOf("Weapon") >= 0) && shown.indexOf("Habs") < 0 && shown.indexOf("Weapons") < 0, where + " BY TYPE lists type headers (" + shown.join(" | ") + ")");
+			if (mode === "both") expect(shown.some((h) => h === "Hab" || h === "Weapon") && shown.indexOf("Habs") < 0, where + " TYPE + MAKER lists type headers (" + shown.join(" | ") + ")");
+			expect(leaves(w).length > 0 && shown.every((h) => h.indexOf(" closed") < 0), where + " " + mode + ": search groups start open (" + shown.join(" | ") + ")");
+			const group = w.browser.flat.find((f) => f.type === "group");
+			w.browser.onAct("group", String(group.key));
+			const closed = w.browser.flat.find((f) => f.type === "group" && String(f.key) === String(group.key));
+			expect(closed !== undefined && closed.open !== true, where + " " + mode + ": the first press closes the search group (" + heads(w).join(" | ") + ")");
+			w.browser.rebuild();
+			const again = w.browser.flat.find((f) => f.type === "group" && String(f.key) === String(group.key));
+			expect(again !== undefined && again.open !== true, where + " " + mode + ": the closed search group stays closed on the next rebuild");
+			w.browser.onAct("group", String(group.key));
+			const opened = w.browser.flat.find((f) => f.type === "group" && String(f.key) === String(group.key));
+			expect(opened !== undefined && opened.open === true && leaves(w).length > 0, where + " " + mode + ": the next press opens it again (" + heads(w).join(" | ") + ")");
+		}
+		const plain = makeWorld({ tabs, start: 0, makers, answerAll: true });
+		plain.hub.groupMode = "off";
+		plain.game.show();
+		plain.browser.onAct("cat", String(plain.tile(["Weapons"]).id));
+		plain.browser.onAct("cat", String(plain.tile(["Habs"]).id));
+		search(plain, scope);
+		if (scope) expect(heads(plain).indexOf("Habs") >= 0 && heads(plain).indexOf("Weapons") >= 0, "ALL CATEGORIES with grouping off falls back to category headers (" + heads(plain).join(" | ") + ")");
+		const cat = plain.browser.flat.find((f) => f.type === "group");
+		if (cat) {
+			plain.browser.onAct("group", String(cat.key));
+			expect(plain.browser.flat.find((f) => String(f.key) === String(cat.key)).open !== true, where + " grouping off: a closed search group stays closed");
+		}
+		plain.browser.onAct("findclear");
+		expect(String(plain.browser.findText) === "" && plain.browser.findListed() === false && plain.shownIds().every((id) => String(id).indexOf("find:") !== 0), where + ": clearing Find returns the open tab list (" + JSON.stringify(plain.shownIds()) + ")");
+	}
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);
