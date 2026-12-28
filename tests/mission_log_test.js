@@ -102,15 +102,16 @@ expect(main.indexOf("MenuMovieCreated is not inside AdvanceFrame") >= 0, "create
 
 const opt = /<installStep name="Optional Modules">([\s\S]*?)<\/installStep>/.exec(cfg);
 expect(!!opt, "Optional Modules install step exists");
-const plug = /<plugin name="Mission Log">([\s\S]*?)<\/plugin>/.exec(opt ? opt[1] : "");
-expect(!!plug, "Optional Modules has the plugin Mission Log");
+const plug = /<plugin name="Horizon Mission Log">([\s\S]*?)<\/plugin>/.exec(opt ? opt[1] : "");
+expect(!!plug, "Optional Modules has the plugin Horizon Mission Log");
+expect(/<group name="Menu Modules"/.test(opt ? opt[1] : ""), "Mission Log is listed under Menu Modules");
 const body = plug ? plug[1] : "";
 expect(/<folder\s+source="50 Mission Log"\s+destination=""\s+priority="0"\s*\/>/.test(body), "Mission Log installs the folder 50 Mission Log");
-expect(/<defaultType name="Recommended"\/>/.test(body), "Mission Log default type is Recommended");
+expect(/<defaultType name="Recommended"\s*\/>/.test(body), "Mission Log default type is Recommended");
 expect(/fileDependency file="Interface\\missionmenu\.swf" state="Active"/.test(body), "Mission Log conflict check looks for loose missionmenu.swf");
 expect(/fileDependency file="Interface\\missionmenu_lrg\.swf" state="Active"/.test(body), "Mission Log conflict check looks for loose missionmenu_lrg.swf");
 expect(/<type name="CouldBeUsable"\/>/.test(body), "a detected Mission Log conflict marks the plugin CouldBeUsable");
-expect(/untick Mission Log|Unticked, the game Mission Log/.test(body), "the plugin description says unticking leaves vanilla or another Mission Log mod");
+expect(/untick Horizon Mission Log|Unticked, the game Mission Log/.test(body), "the plugin description says unticking leaves vanilla or another Mission Log mod");
 expect(!/missionmenu/.test((/<requiredInstallFiles>([\s\S]*?)<\/requiredInstallFiles>/.exec(cfg) || ["",""])[1]), "required Core install does not include missionmenu");
 
 const marker = path.join(root, "Interface", "HorizonUI", "modules", "mission_log.marker");

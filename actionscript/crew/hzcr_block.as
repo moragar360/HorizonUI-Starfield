@@ -76,6 +76,10 @@
       private var hzcrCollapsed:Object = null;
       private var hzcrIconLib:LibraryLoader = null;
       private var hzcrIconLibBound:Boolean = false;
+      private var hzcrDrawGen:int = 0;
+      private var hzcrPressGen:int = 0;
+      private var hzcrPressX:int = 0;
+      private var hzcrPressY:int = 0;
 
       // Purpose: Horizon chrome lookup. DLL table wins; otherwise the baked English fallback.
       private function hzcrT(k:String, fb:String) : String
@@ -318,8 +322,11 @@
             stage.addEventListener(KeyboardEvent.KEY_DOWN, this.hzcrOnKey);
             stage.addEventListener(MouseEvent.MOUSE_WHEEL, this.hzcrOnWheel);
             stage.addEventListener(MouseEvent.MOUSE_MOVE, this.hzcrOnMove);
-            stage.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
-            stage.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+            // Capture phase. The vanilla tab bar sits on the Board / Matrix row and can
+            // take the mouse event before it bubbles to the stage. Mission Log can use
+            // the bubble path because its native tabs do not cover those controls.
+            stage.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp, true);
+            stage.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown, true);
             this.hzcrStageBound = true;
             return;
          }
@@ -409,21 +416,23 @@
 
       // Purpose: hide every vanilla child and stop it from eating mouse hits.
       // Hidden Scaleform clips can still receive clicks, which made BOARD / MATRIX look dead.
+      // TabBar_mc is placed over that same header row. The roll-on timeline fades it in
+      // after boot, so the named clips are disabled again the same way Mission Log does.
       // PreviewSceneRect_mc stays in the tree and hidden so its 3D rect is not shown.
       private function hzcrHideVanilla() : void
       {
+         this.hzcrMuteNative(this.TabBar_mc);
+         this.hzcrMuteNative(this.Tabs_mc);
+         this.hzcrMuteNative(this.CrewList_mc);
+         this.hzcrMuteNative(this.ButtonBar_mc);
+         this.hzcrMuteNative(this.Vignette_mc);
+         this.hzcrMuteNative(this.PreviewSceneRect_mc);
+         this.hzcrMuteNative(this.MenuBackground_mc);
          var i:int = 0;
          while(i < this.numChildren)
          {
             var ch:* = this.getChildAt(i);
-            if(ch != null && ch != this.hzcrRoot)
-            {
-               ch.visible = false;
-               ch.mouseEnabled = false;
-               ch.mouseChildren = false;
-               ch.tabEnabled = false;
-               ch.tabChildren = false;
-            }
+            if(ch != null && ch != this.hzcrRoot) { this.hzcrMuteNative(ch); }
             i++;
          }
          // A later vanilla refresh can put a native clip back above the Horizon root.
@@ -431,12 +440,19 @@
          {
             this.setChildIndex(this.hzcrRoot, this.numChildren - 1);
          }
-         if(this.PreviewSceneRect_mc)
-         {
-            this.PreviewSceneRect_mc.visible = false;
-            this.PreviewSceneRect_mc.mouseEnabled = false;
-            this.PreviewSceneRect_mc.mouseChildren = false;
-         }
+      }
+
+      // Purpose: one native clip cannot stay visible or keep mouse hits.
+      // Alpha is cleared because the crew roll-on timeline fades TabBar_mc back in.
+      private function hzcrMuteNative(ch:*) : void
+      {
+         if(ch == null) { return; }
+         try { ch.visible = false; } catch(visErr:Error) { }
+         try { ch.alpha = 0; } catch(alphaErr:Error) { }
+         try { ch.mouseEnabled = false; } catch(mouseErr:Error) { }
+         try { ch.mouseChildren = false; } catch(kidsErr:Error) { }
+         try { if("tabEnabled" in ch) { ch.tabEnabled = false; } } catch(tabErr:Error) { }
+         try { if("tabChildren" in ch) { ch.tabChildren = false; } } catch(tabKidsErr:Error) { }
       }
 
       // Purpose: map the live stage into this menu's local space so 16:9 and 21:9 both cover.
@@ -483,8 +499,8 @@
             stage.removeEventListener(KeyboardEvent.KEY_DOWN, this.hzcrOnKey);
             stage.removeEventListener(MouseEvent.MOUSE_WHEEL, this.hzcrOnWheel);
             stage.removeEventListener(MouseEvent.MOUSE_MOVE, this.hzcrOnMove);
-            stage.removeEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
-            stage.removeEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+            stage.removeEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp, true);
+            stage.removeEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown, true);
          }
          if(this.hzcrRoot != null && this.hzcrRootBound)
          {
@@ -1011,7 +1027,13 @@
          if(ev == "Accept") { this.hzcrAssign(true); return true; }
          if(ev == "XButton") { this.hzcrAssign(false); return true; }
          if(ev == "R3") { this.hzcrPickSort((this.hzcrSort + 1) % 3); return true; }
-         if(ev == "YButton") { this.hzcrSetMode((this.hzcrMode + 1) % 3); return true; }
+         if(ev == "YButton")
+         {
+            // Keyboard and controller view switch. The footer names this Y action.
+            // A missing mouse hit on Board or Matrix is separate from this path.
+            this.hzcrSetMode((this.hzcrMode + 1) % 3);
+            return true;
+         }
          if(ev == "LShoulder" || ev == "Left") { this.hzcrSetFilt((this.hzcrFilt + 4) % 5); return true; }
          if(ev == "RShoulder" || ev == "Right") { this.hzcrSetFilt((this.hzcrFilt + 1) % 5); return true; }
          if(ev == "Up" || ev == "Forward") { this.hzcrMove(-1); return true; }
@@ -1104,11 +1126,17 @@
       {
          this.hzcrMouseActed = false;
          this.hzcrPtrDown = true;
+         // A vanilla refresh can put a native clip back over the Horizon root.
+         // Hide it again before the hit test. This does not rebuild Horizon controls.
+         this.hzcrHideVanilla();
+         this.hzcrPressGen = this.hzcrDrawGen;
+         this.hzcrPressX = e != null ? int(e.stageX) : 0;
+         this.hzcrPressY = e != null ? int(e.stageY) : 0;
          // Mission Log records the sealed event target on mouse down and does not redraw.
-         // The bounds walk stays only when Scaleform reports the stage or a parent.
+         // The bounds walk stays only when that target is missing or the point is outside it.
          try { this.hzcrPressName = this.hzcrHitControl(e); }
          catch(hitErr:Error) { this.hzcrPressName = this.hzcrControlName(e != null ? e.target : null); }
-         if(HZCR_DEBUG) { this.hzcrProf = "hit=down name=" + this.hzcrPressName + " search=" + (this.hzcrSearchOn ? "1" : "0"); }
+         if(HZCR_DEBUG) { this.hzcrProf = this.hzcrHitLine("down", this.hzcrPressName, e); }
          this.hzcrPressSearch = this.hzcrSearchOn;
          if(!this.hzcrOn) { return; }
          if(this.hzcrPressName == "hzcrResize")
@@ -1153,19 +1181,60 @@
       }
 
       // Purpose: resolve the Horizon control under the pointer.
-      // Same order as Mission Log: walk the sealed event target's parents for a control name.
-      // The bounds walk is only a fallback when Scaleform reports a parent or the stage.
+      // Mission Log walks the sealed event target. Use that name only when the point
+      // is still inside that control. Otherwise use stage bounds. A target the point
+      // has left must not win, and the hit box is not enlarged to cover a miss.
       private function hzcrHitControl(e:MouseEvent) : String
       {
          if(e == null) { return ""; }
-         // 755bb38 resolved the control from stage bounds and filter clicks logged.
-         // 804577c trusted the Scaleform event target first, and those notes stopped.
-         // The sealed target name stays as the fallback when the walk misses.
+         var targetName:String = this.hzcrControlName(e.target);
+         if(targetName.length > 0 && this.hzcrPointInNamed(targetName, e.stageX, e.stageY)) { return targetName; }
          var walked:String = "";
          try { walked = this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY); }
          catch(walkErr:Error) { walked = ""; }
-         if(walked.length > 0) { return walked; }
-         return this.hzcrControlName(e.target);
+         return walked;
+      }
+
+      // Purpose: true when the named control's stage bounds contain the point.
+      private function hzcrPointInNamed(nm:String, sx:Number, sy:Number) : Boolean
+      {
+         if(nm == null || nm.length == 0 || this.hzcrRoot == null) { return false; }
+         var node:* = this.hzcrFindNamed(this.hzcrRoot, nm);
+         if(node == null) { return false; }
+         try { return node.hitTestPoint(sx, sy, false); }
+         catch(hitErr:Error) { return false; }
+      }
+
+      // Purpose: one debug line for a press or release. Coordinates and stage bounds
+      // show whether the visible control and the hit box agree. No timer and no poll.
+      private function hzcrHitLine(kind:String, nm:String, e:MouseEvent) : String
+      {
+         var sx:int = e != null ? int(e.stageX) : 0;
+         var sy:int = e != null ? int(e.stageY) : 0;
+         var tgt:String = "";
+         try { if(e != null && e.target != null) { tgt = String(e.target.name); } } catch(tgtErr:Error) { tgt = ""; }
+         var line:String = "hit=" + kind + " name=" + nm + " x=" + String(sx) + " y=" + String(sy) + " tgt=" + tgt;
+         if(nm != null && nm.length > 0) { line += " box=" + this.hzcrStageBox(nm); }
+         line += " gen=" + String(this.hzcrDrawGen);
+         if(kind == "up")
+         {
+            line += " press=" + this.hzcrPressName + " dx=" + String(sx - this.hzcrPressX) + " dy=" + String(sy - this.hzcrPressY);
+            line += " redraw=" + (this.hzcrDrawGen != this.hzcrPressGen ? "1" : "0");
+         }
+         return line;
+      }
+
+      // Purpose: stage-space bounds of one named control, after parent offsets and scale.
+      private function hzcrStageBox(nm:String) : String
+      {
+         var node:* = this.hzcrFindNamed(this.hzcrRoot, nm);
+         if(node == null || node.stage == null) { return ""; }
+         try
+         {
+            var r:Rectangle = node.getBounds(node.stage);
+            return String(int(r.x)) + "," + String(int(r.y)) + "," + String(int(r.width)) + "," + String(int(r.height));
+         }
+         catch(boxErr:Error) { return ""; }
       }
 
       // Purpose: a scrollRect clips drawing, but Scaleform hitTestPoint can still succeed
@@ -1373,7 +1442,7 @@
          // when the press began while Search owned the keyboard, because that press
          // releases typing and the trailing CLICK can be lost.
          var upName:String = this.hzcrHitControl(e);
-         if(HZCR_DEBUG) { this.hzcrProf = "hit=up press=" + this.hzcrPressName + " up=" + upName; }
+         if(HZCR_DEBUG) { this.hzcrProf = this.hzcrHitLine("up", upName, e); }
          // Root and stage can both deliver mouse up. The first release owns the press.
          if(this.hzcrMouseActed && this.hzcrPressName.length == 0)
          {
@@ -1387,7 +1456,9 @@
             // and the filter notes appeared. The trailing CLICK is ignored.
             if(this.hzcrPressName.length > 0 && this.hzcrPressName != "hzcrSearchBox" && !this.hzcrMouseActed)
             {
-               if(upName == this.hzcrPressName || upName.length == 0 || this.hzcrPressStillHit(e))
+               // Activate the press only when the release is the same control, or the
+               // pointer is still inside that press. A different release target is dropped.
+               if(upName == this.hzcrPressName || this.hzcrPressStillHit(e))
                {
                   this.hzcrActivatePress(this.hzcrPressName);
                }
@@ -1413,7 +1484,7 @@
             // Scaleform can report a neighbor on mouse up even when the press
             // never left the original pill. Keep the press if that control still
             // contains the pointer, so the first click is not dropped.
-            if(upName == this.hzcrPressName || upName.length == 0 || this.hzcrPressStillHit(e))
+            if(upName == this.hzcrPressName || this.hzcrPressStillHit(e))
             {
                this.hzcrActivatePress(this.hzcrPressName);
                this.hzcrPressName = "";
@@ -1596,6 +1667,10 @@
          this.hzcrRing(s.graphics, 2, 2, w - 4, h - 4, 12, 0xFFFFFF, 0.06);
          s.x = x;
          s.y = y;
+         // The card fill is decoration. Children stay hittable, and the event target
+         // is the sealed control instead of the card behind it.
+         s.mouseEnabled = false;
+         s.mouseChildren = true;
          p.addChild(s);
          return s;
       }
@@ -2483,6 +2558,7 @@
 
       private function hzcrPaintChrome() : void
       {
+         this.hzcrDrawGen++;
          this.hzcrClear(this.hzcrChrome);
          this.hzcrHead = null;
          this.hzcrSearchTf = null;
@@ -2836,6 +2912,7 @@
       private function hzcrPaintList() : void
       {
          if(this.hzcrListHost == null) { return; }
+         this.hzcrDrawGen++;
          this.hzcrClear(this.hzcrListHost);
          var g:Object = this.hzcrListGeom();
          var left:Sprite = this.hzcrGlass(this.hzcrListHost, 28, Number(g.top), Number(g.leftW), Number(g.listH));
