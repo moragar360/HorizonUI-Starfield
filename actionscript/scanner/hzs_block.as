@@ -4,7 +4,7 @@
       // is a thin host (hzs_host.as) that hides vanilla clips and bridges scanner-movie-only state. Compass,
       // environment, location, and frequent env stay live on this HUD movie. The four Monocle providers arrive
       // as content-change pack lines, because HUDMenu does not receive them. Heading stays live. Marker percents
-      // and scan distance ride the pack only when some other content already bumped. apply_scanner_hooks.ps1 used
+      // and scan distance arrive on the motion-only path, so a camera turn does not rebuild cards. apply_scanner_hooks.ps1 used
       // to insert the drawing block into MonocleMenu; the HUD now owns the panels. No game script text is stored in the kit.
       // The game's clips stay on stage and keep working: they are only made transparent (alpha 0, never removed), the
       // game's button bar keeps handling every key, and every dispatch / user event / close path is the game's own code.
@@ -12,7 +12,7 @@
       // HorizonUI.user.ini laid over (the shared reader, prefix hzs37); read when the scanner movie starts (the game makes
       // HUD ready). The HUD already holds [Scanner] in hz40Cfg, so the scanner open does not read files.
       // F11 opens from the main HUD only (never while scanning), so a save always lands before the next open.
-      private static const HZS_VERSION:String = "0.44.3.2";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.4.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -451,9 +451,10 @@
          return this.hzsScanOn && !this.hzsHostLive;
       }
       // Purpose: apply one scanner-movie bridge pack. Compass and environment stay live on this HUD movie.
-      // Monocle card lines are applied only when that line changed. A motion-only change never arrives here.
+      // Monocle card lines are applied only when that line changed. Marker percents and scan distance
+      // arrive on hzHudScanMotion, so a camera turn does not dirty the scanner.
       // Inputs: the pack string. Outputs: true when the pack was applied; false when the layer is closed or the pack is not ours.
-      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-24.
+      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-27.
       public function hzHudScanPack(s:String) : Boolean
       {
          try
@@ -575,6 +576,72 @@
             return true;
          }
          catch(e:Error) { }
+         return false;
+      }
+      // Purpose: apply one motion-only snapshot. Updates POI screen percents and RANGE
+      // without setting hzsDirty or rebuilding scanner cards.
+      // Inputs: a #hzm1 string with scan distance and handle,x,y marker rows.
+      // Outputs: true when the snapshot was applied; false when the layer is closed or the string is not ours.
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzHudScanMotion(s:String) : Boolean
+      {
+         try
+         {
+            if(!this.hzsScanOn) { return false; }
+            if(s == null || s.indexOf("#hzm1") != 0) { return false; }
+            var dist:Number = NaN;
+            var marks:Object = {};
+            var lines:Array = String(s).split("\n");
+            var i:int = 1;
+            while(i < lines.length)
+            {
+               var ln:String = String(lines[i]);
+               if(ln.length > 0 && ln.charAt(ln.length - 1) == "\r") { ln = ln.substr(0,ln.length - 1); }
+               var tab:int = ln.indexOf("\t");
+               if(tab > 0)
+               {
+                  var k:String = ln.substr(0,tab);
+                  var v:String = ln.substr(tab + 1);
+                  if(k == "d" && v.length > 0) { dist = Number(v); }
+                  else if(k == "m" && v.length > 0)
+                  {
+                     var rows:Array = v.split(";");
+                     var r:int = 0;
+                     while(r < rows.length)
+                     {
+                        var cols:Array = String(rows[r]).split(",");
+                        if(cols.length >= 3) { marks[String(cols[0])] = [Number(cols[1]),Number(cols[2])]; }
+                        r++;
+                     }
+                  }
+               }
+               i++;
+            }
+            if(this.hzsFD == null) { this.hzsFD = {"iScanDistance":0,"aScannableMarkers":[]}; this.hzsGot.fd = 1; }
+            if(!isNaN(dist) && Number(this.hzsFD.iScanDistance) != dist)
+            {
+               this.hzsFD.iScanDistance = dist;
+               var dm:int = int(dist);
+               if(dm != this.hzsFDDist)
+               {
+                  this.hzsFDDist = dm;
+                  if(uint(this.hzsPickType()) == this.hzsPickNpc()) { this.hzsAimApply(); }
+               }
+            }
+            if(this.hzsFD.aScannableMarkers is Array)
+            {
+               for each(var o:Object in this.hzsFD.aScannableMarkers)
+               {
+                  if(o == null) { continue; }
+                  var hit:Array = marks[String(o.uiHandle)] as Array;
+                  if(hit == null) { continue; }
+                  o.fScreenXPct = hit[0];
+                  o.fScreenYPct = hit[1];
+               }
+            }
+            return true;
+         }
+         catch(eMot:Error) { }
          return false;
       }
       // Purpose: store the marker holder transform from the bridge. Marker percents stay live.

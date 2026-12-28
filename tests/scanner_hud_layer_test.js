@@ -35,6 +35,8 @@ expect(/this\.hzFontProbe\(n\)/.test(body(DRAW, "hzsProbe")), "font probes use t
 
 // thin host lifecycle
 expect(/public function hzsHostPack\(/.test(HOST) && /public function hzsHostRev\(/.test(HOST), "the host answers pack and revision");
+expect(/public function hzsHostMotion\(/.test(HOST) && /public function hzsHostMotRev\(/.test(HOST), "the host answers motion and motion revision");
+expect(/public function hzHudScanMotion\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanMotion")), "motion apply updates the HUD without dirtying scanner cards");
 expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
 expect(!/hzsHostMarkSig/.test(HOST) && !/aScannableMarkers/.test(body(HOST, "hzsHostTick")), "marker screen points do not bump the host revision");
@@ -62,6 +64,7 @@ for (const rel of HOSTS) {
 // DLL bridge: pull on the scanner movie, push on the HUD, only when the revision changes
 expect(/void ScanHostPull\(\)/.test(DLL) && /void ScanHostPush\(\)/.test(DLL), "the DLL copies the host pack");
 expect(/hzsHostRev/.test(DLL) && /hzHudScanPack/.test(DLL), "the DLL reads hzsHostRev and calls hzHudScanPack");
+expect(/hzsHostMotRev/.test(DLL) && /hzHudScanMotion/.test(DLL), "the DLL reads hzsHostMotRev and calls hzHudScanMotion");
 expect(/nowRev == g_scanHostRevPub/.test(DLL), "an unchanged revision does not copy the pack again");
 expect(/g_scanHostRev == g_scanHostSent/.test(DLL), "an unchanged revision does not push the pack again");
 expect(/public function hzsHostRev\(\) : int/.test(HOST), "the host revision is an AS3 int");

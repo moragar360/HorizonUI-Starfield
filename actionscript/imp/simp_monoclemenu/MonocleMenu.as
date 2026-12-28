@@ -1310,10 +1310,11 @@ package
       // the applied pick, the ScanMapMarkerHolder transform, and the four Monocle
       // providers HUDMenu does not receive. Compass, environment, location, and
       // frequent env stay live on the HUD. Heading never enters this pack. Marker
-      // screen percents and scan distance ride along only when some other content
-      // already bumped the revision. No panels, no settings file read, no font probe.
-      // Author: Moragar. Last modified: 2026-12-24.
-      private static const HZS_VERSION:String = "0.44.3.2";
+      // screen percents and scan distance do not bump the content revision. They
+      // ride a motion-only snapshot so the HUD can move POI markers and RANGE
+      // without rebuilding scanner cards. No panels, no settings file read, no font probe.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private static const HZS_VERSION:String = "0.44.4.0";
       private static const HZS_LRG:Boolean = false;
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];
@@ -1340,6 +1341,10 @@ package
       private var hzsHostHoldX:Number = 0;
       private var hzsHostHoldY:Number = 0;
       private var hzsHostHoldOk:Boolean = false;
+      private var hzsHostMotRevN:int = 0;
+      private var hzsHostMotSig:String = "";
+      private var hzsHostMotCache:String = null;
+      private var hzsHostMotCacheRev:int = -1;
 
       // Purpose: start the thin host when the scanner movie is created.
       // Inputs: none. Outputs: hidden vanilla clips, and a bridge revision for the HUD.
@@ -1376,6 +1381,14 @@ package
          this.hzsHostRevN++;
          this.hzsHostCache = null;
       }
+      // Purpose: bump the motion revision when marker percents or scan distance change.
+      // Inputs: none. Outputs: a new motion revision and a cleared motion cache.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMotBump() : void
+      {
+         this.hzsHostMotRevN++;
+         this.hzsHostMotCache = null;
+      }
       // Purpose: keep the latest Monocle payload and bump only when card content changed.
       // Heading, marker screen percents, and scan distance never bump on their own.
       // Inputs: the provider event. Outputs: stored payload, and one revision bump on a content change.
@@ -1397,6 +1410,10 @@ package
             this.hzsHostFD = e.data;
             var sig:String = this.hzsHostFdSigOf(e.data);
             if(sig != this.hzsHostFdSig) { this.hzsHostFdSig = sig; this.hzsHostBump(); }
+            // Camera turns change screen percents and scan distance. Those stay off
+            // the content signature so a look does not rebuild scanner cards.
+            var mot:String = this.hzsHostMotSigOf(e.data);
+            if(mot != this.hzsHostMotSig) { this.hzsHostMotSig = mot; this.hzsHostMotBump(); }
          }
          catch(x:Error) { }
       }
@@ -1454,7 +1471,7 @@ package
          return s;
       }
       // Purpose: marker-list signature without screen percents. A look or a one-meter pick-range change does not bump.
-      // Inputs: MonocleMenuFreqData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-24.
+      // Inputs: MonocleMenuFreqData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostFdSigOf(d:Object) : String
       {
          if(d == null || !(d.aScannableMarkers is Array)) { return ""; }
@@ -1464,6 +1481,27 @@ package
             if(o == null) { s += "n;"; continue; }
             s += String(o.uiHandle) + "," + String(o.uRangeM) + "," + (o.bIsDiscovered === true ? "1" : "0") + "," + String(o.uCategory) + "," + String(o.uType) + "," + String(o.uLocationMarkerState) + ";";
          }
+         return s;
+      }
+      // Purpose: motion signature of marker screen percents and scan distance.
+      // A camera turn changes this string and does not change the content signature.
+      // Inputs: MonocleMenuFreqData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMotSigOf(d:Object) : String
+      {
+         if(d == null) { return ""; }
+         var s:String = String(d.iScanDistance);
+         try
+         {
+            if(d.aScannableMarkers is Array)
+            {
+               for each(var o:Object in d.aScannableMarkers)
+               {
+                  if(o == null) { s += ";n"; continue; }
+                  s += ";" + String(o.uiHandle) + "," + String(o.fScreenXPct) + "," + String(o.fScreenYPct);
+               }
+            }
+         }
+         catch(eM:Error) { }
          return s;
       }
       // Purpose: live-pick identity for the world-tag stale check. Inputs: MonoclePickRefData. Outputs: a short signature.
@@ -1570,6 +1608,38 @@ package
       public function hzsHostRev() : int
       {
          return this.hzsHostRevN;
+      }
+      // Purpose: revision of the motion snapshot. The DLL reads this before it copies motion.
+      // Inputs: none. Outputs: the motion revision. Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostMotRev() : int
+      {
+         return this.hzsHostMotRevN;
+      }
+      // Purpose: compact motion snapshot for POI screen percents and RANGE.
+      // Rebuilt only when the motion revision changed. Does not serialize card content.
+      // Inputs: the latest MonocleMenuFreqData. Outputs: a #hzm1 string.
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostMotion() : String
+      {
+         if(this.hzsHostMotCache != null && this.hzsHostMotCacheRev == this.hzsHostMotRevN) { return this.hzsHostMotCache; }
+         var d:Object = this.hzsHostFD;
+         var dist:String = d != null && d.iScanDistance != undefined ? String(d.iScanDistance) : "";
+         var bits:Array = [];
+         try
+         {
+            if(d != null && d.aScannableMarkers is Array)
+            {
+               for each(var o:Object in d.aScannableMarkers)
+               {
+                  if(o == null) { continue; }
+                  bits.push(String(o.uiHandle) + "," + String(o.fScreenXPct) + "," + String(o.fScreenYPct));
+               }
+            }
+         }
+         catch(e0:Error) { }
+         this.hzsHostMotCache = "#hzm1\nd\t" + dist + "\nm\t" + bits.join(";");
+         this.hzsHostMotCacheRev = this.hzsHostMotRevN;
+         return this.hzsHostMotCache;
       }
       // Purpose: one small snapshot for scanner-movie-only state. Rebuilt only when the revision changed.
       // Inputs: pick fields, buttons, applied pick, close flag, marker-holder transform, and compact Monocle card data.

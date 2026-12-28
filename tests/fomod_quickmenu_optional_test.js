@@ -73,10 +73,10 @@ expect(/<typeDescriptor>\s*<type\s+name="Recommended"\s*\/>\s*<\/typeDescriptor>
 expect(/untick this to keep the game's quick menu or another mod's/i.test(plugBody), "the plugin description says to untick it to keep the game's or another mod's quick menu");
 expect(/HORIZON STYLE appears locked/.test(plugBody), "the plugin description says the F11 row appears locked when the module is not installed");
 expect(/Vortex update or reinstall that reuses your earlier choices may untick this/i.test(plugBody) && /re-tick it to keep Horizon's quick menu/i.test(plugBody), "the plugin description warns that a Vortex update reusing earlier choices may untick it, and to re-tick it to keep Horizon's quick menu");
-expect(/<group name="Optional Modules" type="SelectAny">/.test(cfg) && /<installStep name="Quick Menu"/.test(cfg) === false, "Quick Menu stays in the Optional Modules group (no separate install step)");
+expect(/<group name="HUD and quick menu" type="SelectAny">/.test(cfg) && /<installStep name="Quick Menu"/.test(cfg) === false, "Quick Menu stays in the HUD and quick menu group (no separate install step)");
 
 expect(!/quick menu \(Core\)/i.test(cfg), "ModuleConfig.xml no longer calls the quick menu part of Core");
-expect(/optional Quick Menu \(Favorites\) module replaces Interface\\favoritesmenu\.swf/i.test(cfg), "the compatibility note points at the optional Quick Menu (Favorites) module");
+expect(/untick Quick Menu \(Favorites\) on the Optional Modules page/.test(cfg), "the compatibility note points at the optional Quick Menu (Favorites) module");
 expect(/Vortex update that reuses earlier choices may untick it/i.test(cfg) && /re-tick it to keep Horizon's quick menu/i.test(cfg), "the compatibility note also warns that a Vortex update may untick Quick Menu");
 
 expect(!/Core also replaces the quick menu/i.test(info), "info.xml no longer says Core replaces the quick menu");

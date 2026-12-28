@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
-  <moduleName>Horizon UI 0.44.3.2</moduleName>
+  <moduleName>Horizon UI 0.44.4.0</moduleName>
   <requiredInstallFiles>
     <folder source="00 Core" destination="" priority="0"/>
   </requiredInstallFiles>
   <installSteps order="Explicit">
-    <installStep name="Compatibility">
+    <installStep name="Core">
       <optionalFileGroups order="Explicit">
-        <group name="Compatibility" type="SelectAll">
+        <group name="Core" type="SelectAll">
           <plugins order="Explicit">
+            <plugin name="Horizon UI Core">
+              <description>Horizon UI Core is always installed: the Horizon heads-up display with its cards, and the F11 settings menu. Everything else in this installer is optional and builds on Core.</description>
+              <conditionFlags>
+                <flag name="Core">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Required"/>
+              </typeDescriptor>
+            </plugin>
             <plugin name="Compatibility note">
-              <description>Not compatible with other mods that replace the HUD (hudmenu.gfx). Disable them before using Horizon's HUD. The optional Quick Menu (Favorites) module replaces Interface\favoritesmenu.swf and favoritesmenu_lrg.swf. If you use another favorites or quick-menu mod, untick Quick Menu (Favorites) on the Optional Modules page. A Vortex update that reuses earlier choices may untick it; re-tick it to keep Horizon's quick menu. Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.</description>
+              <description>Horizon's heads-up display cannot run alongside another mod that replaces the game's heads-up display, so turn that mod off first. Quick Menu (Favorites) is optional, so if you use another quick menu mod, untick Quick Menu (Favorites) on the Optional Modules page; a Vortex update that reuses earlier choices may untick it, so re-tick it to keep Horizon's quick menu. If you play in Simplified Chinese, set Starfield itself to Simplified Chinese so those characters can show.</description>
               <conditionFlags>
                 <flag name="CompatNote">Shown</flag>
               </conditionFlags>
@@ -22,82 +31,36 @@
         </group>
       </optionalFileGroups>
     </installStep>
-    <installStep name="Font">
-      <optionalFileGroups order="Explicit">
-        <group name="Font" type="SelectExactlyOne">
-          <plugins order="Explicit">
-            <plugin name="Horizon font (Exo 2 + Roboto)">
-              <description>Installs the Horizon fonts (Exo 2, Roboto, Saira, Horizon Stellar, and Titillium Web, SIL OFL 1.1; Horizon Aerospace, based on Nasal by Raymond Larabie of Typodermic Fonts, CC0 1.0 Universal): Interface\fonts_horizon.swf and Interface\fontconfig_en.txt. This replaces any other font mod's fontconfig_en.txt. Enables FONT in the F11 settings window (Game font, Exo 2, Saira, Horizon Stellar, Titillium Web, plus Roboto and Game font semibold). Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.</description>
-              <files>
-                <folder source="01 Horizon Font" destination="" priority="0"/>
-              </files>
-              <conditionFlags>
-                <flag name="Font">Horizon</flag>
-              </conditionFlags>
-              <typeDescriptor>
-                <type name="Recommended"/>
-              </typeDescriptor>
-            </plugin>
-            <plugin name="Keep my current font">
-              <description>Installs no font files and leaves your current fontconfig (vanilla or another font mod) alone. Horizon UI falls back to the game font, and the font options in the F11 settings window will be grayed out.</description>
-              <conditionFlags>
-                <flag name="Font">Game</flag>
-              </conditionFlags>
-              <typeDescriptor>
-                <type name="Optional"/>
-              </typeDescriptor>
-            </plugin>
-          </plugins>
-        </group>
-      </optionalFileGroups>
-    </installStep>
-    <installStep name="Settings Preset">
-      <optionalFileGroups order="Explicit">
-        <group name="Settings Preset" type="SelectExactlyOne">
-          <plugins order="Explicit">
-            <plugin name="Default settings">
-              <description>Horizon UI's standard settings. Moragar's Choice won't be in F11's Presets list.</description>
-              <conditionFlags>
-                <flag name="Preset">Default</flag>
-              </conditionFlags>
-              <typeDescriptor>
-                <type name="Recommended"/>
-              </typeDescriptor>
-            </plugin>
-            <plugin name="Moragar's Choice">
-              <description>Starts you on the author's own settings, matching the Nexus screenshots. Only applies if you don't already have saved Horizon settings; your existing settings are never overwritten. Also adds Moragar's Choice to F11's Presets list so you can apply it any time. If you skip it, it won't be in the list; reinstall and pick it to add it later.</description>
-              <files>
-                <folder source="02 Preset - Moragars Choice" destination="" priority="0"/>
-              </files>
-              <conditionFlags>
-                <flag name="Preset">Moragar</flag>
-              </conditionFlags>
-              <typeDescriptor>
-                <type name="Optional"/>
-              </typeDescriptor>
-            </plugin>
-          </plugins>
-        </group>
-      </optionalFileGroups>
-    </installStep>
     <installStep name="Optional Modules">
       <optionalFileGroups order="Explicit">
-        <group name="Optional Modules" type="SelectAny">
+        <group name="Menus" type="SelectAny">
           <plugins order="Explicit">
-            <plugin name="Quick Menu (Favorites)">
-              <description>Horizon-styled quick menu, the favorites cross (Interface\favoritesmenu.swf + _lrg). Replaces the game's quick menu and any other mod that replaces those files. Ticked by default; untick this to keep the game's quick menu or another mod's. A Vortex update or reinstall that reuses your earlier choices may untick this; re-tick it to keep Horizon's quick menu. Unticked, F11 &gt; CARDS &gt; QUICK MENU &gt; HORIZON STYLE appears locked. When the module is installed, that same setting can also turn the Horizon look off.</description>
+            <plugin name="Horizon Ship Builder">
+              <description>Gives the ship builder the Horizon look, with a parts browser that groups parts by maker, search, saved filters, and color schemes. It is ticked by default and still optional; untick Horizon Ship Builder to keep the game's ship builder or another ship builder mod. Install either this option or standalone Horizon UI: Ship Builder, not both; if the installer finds a ship builder already installed, this option starts unticked, so re-tick it only if you want Horizon Ship Builder to replace that one.</description>
               <files>
-                <folder source="05 Quick Menu" destination="" priority="0"/>
+                <folder source="70 Ship Builder" destination="" priority="0"/>
               </files>
               <conditionFlags>
-                <flag name="QuickMenu">On</flag>
+                <flag name="ShipBuilder">On</flag>
               </conditionFlags>
               <typeDescriptor>
-                <type name="Recommended"/>
+                <dependencyType>
+                  <defaultType name="Recommended"/>
+                  <patterns>
+                    <pattern>
+                      <dependencies operator="Or">
+                        <fileDependency file="Interface\spaceshipeditormenu.swf" state="Active"/>
+                        <fileDependency file="Interface\spaceshipeditormenu_lrg.swf" state="Active"/>
+                        <fileDependency file="SFSE\Plugins\HorizonShipBuilder.dll" state="Active"/>
+                      </dependencies>
+                      <type name="CouldBeUsable"/>
+                    </pattern>
+                  </patterns>
+                </dependencyType>
               </typeDescriptor>
             </plugin>
             <plugin name="Comms (Subtitles and Dialogue)">
-              <description>Horizon-styled subtitles and speaker card (Interface\hudmessagesmenu.gfx + _lrg). The next page lets you choose whether to also install the Horizon dialogue menu, which replaces other dialogue menu mods. Conflicts with other subtitles mods and any other mod that replaces hudmessagesmenu: install one or the other. Not ticked by default if one of them is detected. Modules you don't install appear locked in the F11 settings window.</description>
+              <description>Gives subtitles and the speaker card the Horizon look, and adds Horizon cards for game messages and companion reactions. It is ticked by default; untick it to keep the game's subtitles or another subtitles mod. If you keep it, the next page asks whether you also want the Horizon dialogue menu.</description>
               <files>
                 <folder source="10 Comms" destination="" priority="0"/>
               </files>
@@ -123,8 +86,24 @@
                 </dependencyType>
               </typeDescriptor>
             </plugin>
+          </plugins>
+        </group>
+        <group name="HUD and quick menu" type="SelectAny">
+          <plugins order="Explicit">
+            <plugin name="Quick Menu (Favorites)">
+              <description>Gives the quick menu, the favorites cross, the Horizon look, with your assigned items shown as Horizon cards. It is ticked by default; untick this to keep the game's quick menu or another mod's. A Vortex update or reinstall that reuses your earlier choices may untick this, so re-tick it to keep Horizon's quick menu; if it is not installed, F11 &gt; CARDS &gt; QUICK MENU &gt; HORIZON STYLE appears locked.</description>
+              <files>
+                <folder source="05 Quick Menu" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="QuickMenu">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended"/>
+              </typeDescriptor>
+            </plugin>
             <plugin name="Scanner">
-              <description>Horizon-styled hand scanner (Interface\monoclemenu.swf + _lrg). Replaces the game's scanner and the scanner of other scanner mods: let Horizon overwrite them (load Horizon after them). Hides the Horizon HUD while scanning (F11 &gt; SCANNER). Scanner popup options need Comms.</description>
+              <description>Gives the hand scanner the Horizon look, with Horizon scanner cards. It is ticked by default; untick it to keep the game's scanner or another scanner mod. The scanner popups use the Comms style, so they need Comms installed.</description>
               <files>
                 <folder source="20 Scanner" destination="" priority="0"/>
               </files>
@@ -136,7 +115,7 @@
               </typeDescriptor>
             </plugin>
             <plugin name="Scope (hold-breath chip)">
-              <description>Horizon-styled hold-breath prompt for weapon scopes (Interface\scopemenu.swf + _lrg): a chip with a target icon, the label and an O2 meter that turns yellow / red at the HUD's low-O2 levels; move and size it in ARRANGE CARDS. The game's own prompt is hidden, never removed, and the scope works as before. It replaces the game's scope menu, so it is ticked by default: if you use another scope mod, untick Scope. Turn the chip off with ScopeHoldBreathChip=0 under [Scope] in HorizonUI.user.ini.</description>
+              <description>Shows a small Horizon chip while you hold your breath in a weapon scope, with a target icon and an oxygen meter that turns yellow, then red, as your oxygen runs low, and you can move and resize it in Arrange Cards. It is ticked by default; untick Scope if you use another scope mod. The scope itself works the same either way.</description>
               <files>
                 <folder source="30 Scope" destination="" priority="0"/>
               </files>
@@ -148,7 +127,7 @@
               </typeDescriptor>
             </plugin>
             <plugin name="Message Log (Notifications)">
-              <description>Adds the Message Log to the F11 menu.</description>
+              <description>Adds the Message Log, a searchable history of the messages Horizon shows on your heads-up display, which you open from F11. It is ticked by default. Untick it if you do not want the Message Log.</description>
               <files>
                 <folder source="40 Notifications" destination="" priority="0"/>
               </files>
@@ -171,7 +150,7 @@
         <group name="Dialogue menu" type="SelectExactlyOne">
           <plugins order="Explicit">
             <plugin name="Horizon dialogue (replaces other dialogue mods)">
-              <description>Installs the Horizon dialogue menu (Interface\dialoguemenu.swf + _lrg and the comms_dialogue marker). It replaces any other dialogue menu mod. If the installer detected one (this option is then not pre-selected): another dialogue mod was found. Horizon dialogue replaces it; pick this to replace, or Skip to keep it. Ship hail menus are not changed.</description>
+              <description>Gives the dialogue menu, the list of replies when you talk to someone, the Horizon look. If you use another dialogue menu mod, Horizon dialogue replaces it, so pick this only if you want the Horizon one. Ship hail menus are not changed.</description>
               <files>
                 <folder source="11 Comms Dialogue" destination="" priority="0"/>
               </files>
@@ -198,7 +177,7 @@
               </typeDescriptor>
             </plugin>
             <plugin name="Skip Horizon dialogue (use if another dialogue mod is installed)">
-              <description>Installs only the Horizon subtitles half of Comms and no dialogue files. Keeps your other dialogue mod or the vanilla dialogue menu. The dialogue section of the F11 COMMS tab stays locked. Recommended when another dialogue mod is found.</description>
+              <description>Keeps the dialogue menu you already have, either the game's own or another dialogue mod, and installs only the Horizon subtitles from Comms. The dialogue settings on the F11 Comms tab stay locked. Pick this if you want to keep another dialogue mod.</description>
               <conditionFlags>
                 <flag name="CommsDialogue">Off</flag>
               </conditionFlags>
@@ -217,6 +196,64 @@
                     </pattern>
                   </patterns>
                 </dependencyType>
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Fonts and Text">
+      <optionalFileGroups order="Explicit">
+        <group name="Font" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Horizon font (Exo 2 + Roboto)">
+              <description>Installs the Horizon fonts: Exo 2, Roboto, Saira, Horizon Stellar, and Titillium Web (SIL OFL 1.1), and Horizon Aerospace (based on Nasal by Raymond Larabie of Typodermic Fonts, CC0 1.0 Universal). Enables FONT in the F11 settings window, where you can choose the game font, any Horizon font, or Roboto. If you use another font mod, this choice replaces its font setup; the font license notes are always installed with Core either way.</description>
+              <files>
+                <folder source="01 Horizon Font" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="Font">Horizon</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended"/>
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Keep my current font">
+              <description>Installs no Horizon fonts and leaves your current font as it is, whether that is the game font or another font mod. Horizon UI then uses the game font, and the font choices in F11 are grayed out.</description>
+              <conditionFlags>
+                <flag name="Font">Game</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Optional"/>
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Settings Preset">
+      <optionalFileGroups order="Explicit">
+        <group name="Settings Preset" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Default settings">
+              <description>Starts Horizon UI with its standard settings. Moragar's Choice won't be in F11's Presets list.</description>
+              <conditionFlags>
+                <flag name="Preset">Default</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended"/>
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Moragar's Choice">
+              <description>Starts you on Moragar's own settings, the look shown in the Nexus screenshots, but only if you do not already have saved Horizon settings, and your existing settings are never overwritten. It also adds Moragar's Choice to the F11 Presets list, so you can apply it any time. If you skip it, it won't be in the list; reinstall and pick it to add it later.</description>
+              <files>
+                <folder source="02 Preset - Moragars Choice" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="Preset">Moragar</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Optional"/>
               </typeDescriptor>
             </plugin>
           </plugins>

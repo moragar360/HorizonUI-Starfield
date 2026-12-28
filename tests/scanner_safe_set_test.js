@@ -179,7 +179,7 @@ const OLD = (() => {
 		const m = fs.readFileSync(path.join(root, "actionscript", "imp", dir, "MonocleMenu.as"), "utf8").replace(/\r\n/g, "\n");
 		const hostBlk = fs.readFileSync(path.join(root, "actionscript", "scanner", "hzs_host.as"), "utf8").replace(/\r\n/g, "\n").trimEnd();
 		expect(m.indexOf(hostBlk.replace("__HZS_LRG__", v)) >= 0, dir + "/MonocleMenu.as carries the thin scanner host (HZS_LRG " + v + ")");
-		expect(fs.readFileSync(path.join(root, "actionscript", "horizon_block.as"), "utf8").indexOf(blk.replace("__HZS_LRG__", "HZ_SCALE > 1")) >= 0, "horizon_block.as carries the scanner drawing block");
+		expect(fs.readFileSync(path.join(root, "actionscript", "horizon_block.as"), "utf8").replace(/\r\n/g, "\n").indexOf(blk.replace("__HZS_LRG__", "HZ_SCALE > 1")) >= 0, "horizon_block.as carries the scanner drawing block");
 	}
 }
 // ---- edge-only ----

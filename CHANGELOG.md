@@ -4,6 +4,14 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.44.4.0-alpha] - 2026-12-27
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.4.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.
+
+Scanner POI markers and RANGE now follow a camera turn. Marker screen percents and scan distance travel on a motion-only path (`hzsHostMotRev` / `hzsHostMotion` to `hzHudScanMotion`). That path updates marker `x` / `y` and RANGE without setting `hzsDirty` and without rebuilding scanner cards. The 0.44.3.1 / 0.44.3.2 pan path stays the same: heading, marker percents, and scan distance still do not bump the content revision, and the scanner adds no new poll, timer, `ENTER_FRAME` listener, per-frame card rebuild, or UI-thread file read.
+
+The FOMOD uses five plain-language steps: Core, Optional Modules, Comms Dialogue, Fonts and Text, and Settings Preset. Optional Modules can install Horizon Ship Builder 0.2.0.0 from the `70 Ship Builder` folder. Mission Log and Crew are not part of this installer.
+
 ## [0.44.3.2-alpha] - 2026-12-24
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.3.2. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.
