@@ -39,9 +39,11 @@
 namespace fs = std::filesystem;
 
 static int g_fails = 0;
+static int g_checks = 0;
 
 static void Expect(bool ok, const std::string& text)
 {
+	++g_checks;
 	if (ok) return;
 	std::cerr << "FAIL: " << text << "\n";
 	++g_fails;
@@ -1319,6 +1321,11 @@ static void CheckMovie(const fs::path& root)
 	const std::string kit = ReadFile(as / "HsbKit.as");
 	const std::string splice = ReadFile(as / "document_splice.as");
 	Expect(!hub.empty() && !box.empty() && !browser.empty() && !settings.empty() && !colors.empty() && !kit.empty() && !splice.empty(), "movie sources read");
+	Expect(!Has(settings, "Exo  2") && Has(settings, "Exo 2"), "the French font help text uses one space in Exo 2");
+	Expect(Has(FunctionBody(browser, "learn", "internal"), "if(this.classLetter(kept)) { row.cls = kept; }") &&
+			!Has(FunctionBody(browser, "learn", "internal"), "if(!sawClass) { row.cls = \"\"; }") &&
+			Has(FunctionBody(browser, "applyKnownClass"), "An empty card class must not hide a letter the plugin index stored."),
+		"a card with no $CLASS does not wipe a class letter already stored from the plugin index");
 
 	Expect(Has(hub, "internal static const VERSION:String = \"0.2.0.0\";") && Has(hub, "this.note(\"BUILDER \" + VERSION"), "the movie is 0.2.0.0");
 	Expect(!Has(hub, "\"0.1.1.0\"") && !Has(hub, "\"0.1.0.0\""), "no stale movie version");
@@ -1644,6 +1651,9 @@ static void CheckMovie(const fs::path& root)
 		Has(FunctionBody(kit, "useFace", "internal"), "if(ok) { this.face = this.wantFace; }") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "$MAIN_Font_Bold") &&
 		Has(FunctionBody(kit, "wantedFace", "internal"), "this.matchHorizon && this.horizonFound") &&
+		Has(FunctionBody(kit, "wantedFace", "internal"), "return this.faceOfFont(this.shipFont);") &&
+		Has(FunctionBody(hub, "index", "public"), "this.pendingIndex = param1") &&
+		Has(hub, "this.browser.applyIndex(this.pendingIndex);") &&
 		Has(kit, "internal function fontLive(") &&
 		Has(FunctionBody(kit, "faceCheck", "internal"), "$Horizon_NoSuchFace_x") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "this.boldFace = \"\";") &&
@@ -2425,6 +2435,7 @@ static void CheckPlugin(const fs::path& root)
 		Expect(!Has(job, "Invoke") && !Has(job, "SetWindowLongPtr") && !Has(job, "_wfopen"), "the job tick neither calls Scaleform nor opens files itself");
 		Expect(Has(job, "RunFileJobs()"), "file requests run on the job tick");
 		Expect(Has(job, "EnsureMakerFiles()") && Has(job, "EnsureClassFiles()"), "the maker list and the plugin class letters are loaded on the job tick");
+		Expect(Has(job, "TryIndex();"), "the finished index string is built on the job tick");
 		Expect(Has(job, "FlushMakerUser()"), "a player assignment is saved on the job tick");
 	}
 
@@ -2481,7 +2492,9 @@ static void CheckPlugin(const fs::path& root)
 			Has(plugin, "if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;") &&
 			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_makerFileState.load() == 0) return;", "if (g_classFileState.load() == 0) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
 			Has(plugin, "index parts=%d classA=%d classB=%d classC=%d classM=%d noClass=%d") &&
-			Has(wnd, "TryIndex();"),
+			!Has(wnd, "TryIndex();") && !Has(wnd, "EnsureIndex();") && !Has(wnd, "BuildShipIndex") &&
+			!Has(CppBody(plugin, "void InstallOnWindowThread("), "TryIndex();") &&
+			!Has(CppBody(plugin, "void OnMovieCall("), "EnsureIndex();"),
 		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index waits for Probe before the once-per-open flag");
 	const std::string splice = ReadFile(root / "actionscript" / "document_splice.as");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -2607,6 +2620,10 @@ static void CheckPlugin(const fs::path& root)
 	Expect(Has(apply, "HorizonShipBuilder.default.ini") && Has(apply, "Debug\", \"FontStrip\", \"0\"") &&
 		Has(apply, "hsb::SettingOr(ini, \"Debug\", \"FontStrip\""),
 		"FontStrip comes from the player ini, then the installed default, then off");
+	Expect(Has(apply, "const bool horizonDll = GetModuleHandleA(\"HorizonUI.dll\") != nullptr;") &&
+			Has(apply, "horizonDll ? \"1\" : \"0\"") &&
+			!Has(apply, "horizon=\") + (coreFound ? \"1\" : \"0\")"),
+		"horizon=1 only when HorizonUI.dll is loaded, not when a leftover ini is on disk");
 	for (const char* key : {"accent=", "hex=", "core=", "coreaccent=", "corehex=", "probe=", "fontstrip=", "margin=", "conflict=", "starfiles=", "keys=", "opacity=", "scale=",
 			 "density=", "bymaker=", "remember=", "partmenu=", "notice=", "keyhide=", "keyfind=", "keyassign=", "padassign=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY=", "matchfont=", "font=", "horizon=", "horizonface="}) {
 		Expect(Has(apply, std::string("\"") + key), std::string("the plugin applies ") + key);
@@ -3628,6 +3645,13 @@ static void CheckV7Makers(const fs::path& root)
 			// are read by hsb::ParseMakerAsks): a faulted keyword read still gets its
 			// reply line.
 			Has(makers, "ClassFromModule") && Has(plugin, "FileClassOf") && Has(plugin, "classfile files=%d failed=%d") && CountOf(makers, "continue;") == 1 &&
+			!Has(CppBody(plugin, "bool BuildShipIndex("), "ReadModuleKeywords") &&
+			!Has(CppBody(plugin, "bool BuildShipIndex("), "ClassFromModule") &&
+			Has(CppBody(plugin, "bool BuildShipIndex("), "FileClassOf") &&
+			Has(CppBody(plugin, "void EnsureClassFiles("), "g_classDataReady") &&
+			Has(CppBody(plugin, "void EnsureClassFiles("), "CopyCompiledPlugins") &&
+			Has(CppBody(plugin, "int CopyCompiledPlugins("), "__try") &&
+			Has(plugin, "kPostDataLoad") &&
 			Has(makers, "hsb::ParseMakerAsks(std::string_view(body).substr(0, limit), kMakerAskCap)") &&
 			Has(CppBody(plugin, "hsb::MakerHit MakerFromTable("), "return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);") &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
@@ -4024,6 +4048,39 @@ static void CheckIndex()
 	Expect(hsb::ClassLetter("ShipModuleClassA") == 'A' && hsb::ClassLetter("ShipModuleClassB") == 'B' && hsb::ClassLetter("ShipModuleClassC") == 'C' && hsb::ClassLetter("ShipModuleClassM") == 'M',
 		"the four ShipModuleClass keywords are the class letters");
 	Expect(hsb::ClassLetter("ShipModuleManufacturerDeimos") == 0 && hsb::ClassLetter("SMA_Reactor") == 0, "a maker keyword and an editor-id prefix are not a class");
+	{
+		std::string owner;
+		std::uint32_t local = 0;
+		const std::vector<std::string> masters{ "Starfield.esm" };
+		Expect(hsb::ClassOwnerOf(masters, "stroudpremiumedition.esm", 0xFD015BECu, owner, local) &&
+				owner == "stroudpremiumedition.esm" && local == 0x5BECu,
+			"a medium plugin record keeps its own file and 16-bit local id");
+		Expect(hsb::ClassOwnerOf(masters, "light.esp", 0xFE000ABCu, owner, local) &&
+				owner == "light.esp" && local == 0xABCu,
+			"a light plugin record keeps its own file and 12-bit local id");
+	}
+	{
+		std::string body;
+		body.append("XXXX", 4);
+		body.push_back(4);
+		body.push_back(0);
+		const std::uint32_t ext = 4;
+		body.append(reinterpret_cast<const char*>(&ext), 4);
+		body.append("KWDA", 4);
+		body.push_back(0);
+		body.push_back(0);
+		const std::uint32_t id = 0x0026FE57u;
+		body.append(reinterpret_cast<const char*>(&id), 4);
+		std::vector<std::uint32_t> keywords;
+		hsb::CollectKeywords(body, keywords);
+		Expect(keywords.size() == 1 && keywords[0] == id, "an XXXX subrecord still yields the class keyword");
+	}
+	{
+		const fs::path classHeader = fs::path(__FILE__).parent_path().parent_path() / "src" / "hsb_classfile.h";
+		Expect(Has(ReadFile(classHeader), "tes4Size > 8u << 20") &&
+				!Has(ReadFile(classHeader), "tes4Size > 1u << 20"),
+			"a TES4 header larger than 1 MB is still scanned");
+	}
 	{
 		// The live master is the proof that a ship part's class is on the GBFM record.
 		// A machine without the game skips this check; the source checks still run.
@@ -7408,6 +7465,6 @@ int main()
 		std::cerr << g_fails << " failed\n";
 		return 1;
 	}
-	std::cout << "probe_logic_test passed\n";
+	std::cout << "probe_logic_test passed (" << g_checks << " checks)\n";
 	return 0;
 }

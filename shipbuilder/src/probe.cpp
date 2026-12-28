@@ -12,7 +12,9 @@
 //    coalesced drive message is delivered there. There is no per-frame movie poll. The
 //    permanent task is a BSJobs worker that flushes the log, writes files and keeps the
 //    window hook installed. It never calls Scaleform. The tick itself opens no file.
-//    Once, on that worker, it reads the maker list into a map.
+//    Once, on that worker, it reads the maker list and the plugin class letters, then
+//    builds the finished index string. The window thread and the movie only receive
+//    that string.
 // Logging: counts, ids and tokens only. No key names, typed characters, file contents or
 //    pill names are logged.
 // Inputs: SFSE load, SpaceshipEditorMenu open and close events, the game window's messages,
@@ -22,7 +24,7 @@
 //    makers of the form ids in the part list. The cache is freed on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
-// Author: Moragar. Last modified: 2026-12-27.
+// Author: Moragar. Last modified: 2026-12-28.
 
 #include "hsb_classfile.h"
 #include "hsb_guard.h"
@@ -134,6 +136,9 @@ std::atomic<int> g_makerFileState{ 0 };
 std::mutex g_classFileMu;
 std::unordered_map<std::uint32_t, char> g_classByForm;
 std::atomic<int> g_classFileState{ 0 };
+// Set when SFSE reports that game data, including the full compiled plugin list,
+// has loaded. EnsureClassFiles does not latch before this flag.
+std::atomic<bool> g_classDataReady{ false };
 // A player assignment is written once, on the job thread, after a short quiet period.
 std::atomic<bool> g_makerUserDirty{ false };
 std::atomic<std::uint64_t> g_makerUserDue{ 0 };
@@ -672,9 +677,8 @@ LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		g_pingHits.fetch_add(1);
 		g_pingSeen.store(static_cast<std::uint32_t>(wp));
 		// The hook's existing ping, not a frame poll. Retry the callback only until it
-		// attaches, and build the index once even when the callback never attaches.
+		// attaches. The index is built on the job tick, not on this thread.
 		if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();
-		TryIndex();
 	}
 	if (g_driveMsg != 0 && msg == g_driveMsg) DriveFromInput();
 	const unsigned rawGen = g_rawResetGen.load();
@@ -736,7 +740,6 @@ void InstallOnWindowThread(HWND hwnd)
 		hsb::ChainIsLive(reinterpret_cast<void*>(g_prev.load()))) {
 		Fact("F37", "hook already in the chain");
 		if (!g_callbackNoted.load()) TryInstallCallback();
-		TryIndex();
 		return;
 	}
 	auto* current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
@@ -754,7 +757,6 @@ void InstallOnWindowThread(HWND hwnd)
 		g_hooked.store(true);
 		Fact("F37", "probe procedure already installed");
 		if (!g_callbackNoted.load()) TryInstallCallback();
-		TryIndex();
 		return;
 	}
 	auto* prev = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ProbeWnd)));
@@ -773,7 +775,6 @@ void InstallOnWindowThread(HWND hwnd)
 		GetModuleHandleA("HorizonUI.dll") ? 1 : 0);
 	Fact("F37", buf);
 	if (!g_callbackNoted.load()) TryInstallCallback();
-	TryIndex();
 }
 
 void RemoveOnWindowThread(HWND hwnd)
@@ -970,6 +971,61 @@ std::uint32_t RuntimeFormId(const char* plugin, std::uint32_t localId)
 		return 0;
 	}
 	return found;
+}
+
+// Purpose: copy the compiled plugin names for the class-file scan.
+// Inputs: a caller-owned slot array. Outputs: the copied count, or -1 on a fault.
+//    skipped counts plugins whose file name cannot be opened. Full, medium and
+//    small compiled lists are all walked. No C++ object with a destructor lives
+//    in this function, so the __try matches RuntimeFormId.
+// Author: Moragar. Last modified: 2026-12-28.
+struct ClassPluginSlot
+{
+	char name[260];
+	std::uint8_t order;
+};
+
+int CopyCompiledPlugins(ClassPluginSlot* slots, int cap, int* skipped)
+{
+	if (!slots || cap <= 0 || !skipped) return -1;
+	*skipped = 0;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data) return -1;
+	int count = 0;
+	__try {
+		RE::BSTArray<RE::TESFile*>* groups[3] = {
+			&data->compiledFileCollection.files,
+			&data->compiledFileCollection.mediumFiles,
+			&data->compiledFileCollection.smallFiles,
+		};
+		for (int g = 0; g < 3; ++g) {
+			const auto n = groups[g]->size();
+			for (std::uint32_t i = 0; i < n; ++i) {
+				RE::TESFile* file = (*groups[g])[i];
+				if (!file) {
+					++*skipped;
+					continue;
+				}
+				char name[260];
+				std::memcpy(name, file->fileName, 260);
+				name[259] = '\0';
+				if (!hsb::ClassFileNameOk(name)) {
+					++*skipped;
+					continue;
+				}
+				if (count >= cap) {
+					++*skipped;
+					continue;
+				}
+				std::memcpy(slots[count].name, name, 260);
+				slots[count].order = file->compileIndex;
+				++count;
+			}
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+	return count;
 }
 
 // Later values for the same key replace earlier ones; the first position is kept.
@@ -1995,8 +2051,8 @@ void AppendCategoryKeywords(RE::BGSListForm* list, std::vector<hsb::IndexCategor
 //    ShipModuleManufacturer keyword on that module's own keyword component, then
 //    a recipe-filter keyword whose editor id names one, then the created object's
 //    editor id. A part with none of those is counted and left unnamed; the movie
-//    files it under Other. Form reads stay on the game thread. The job thread
-//    does not touch forms.
+//    files it under Other. This runs once per open on the job tick, after the
+//    plugin class files are read. Class letters come from that file cache only.
 // Outputs: a cached payload in g_index, and counts in result. False when no part
 //    can be named. why is "arrays" when the keyword, recipe and module arrays are
 //    all empty: that layout is stale on 1.16.244, and the part list then asks for
@@ -2129,7 +2185,6 @@ bool BuildShipIndex(IndexResult* result)
 		parts[found->second].cls = cls;
 	};
 
-	RE::BSFixedString keywordKey(kKeywordComponent);
 	struct ChildPart
 	{
 		std::uint32_t formId;
@@ -2158,7 +2213,7 @@ bool BuildShipIndex(IndexResult* result)
 		const std::string categoryEditor = slot >= 0 ? cats[slot].editorId : std::string();
 		RE::TESForm* created = recipe->createdObject;
 		std::string createdEditor;
-		std::string maker = created ? MakerFromModule(created, &keywordKey, result) : std::string();
+		std::string maker;
 		std::vector<ChildPart> children;
 		if (created) {
 			char via = '-';
@@ -2185,8 +2240,8 @@ bool BuildShipIndex(IndexResult* result)
 						if (child->GetFormType() == RE::FormType::kFLST) result->nested = 1;
 						char childVia = '-';
 						auto childEditor = EditorIdOf(child, &childVia);
-						auto childMaker = MakerFromModule(child, &keywordKey, result);
-						const char childCls = ClassFromModule(child, &keywordKey);
+						std::string childMaker;
+						const char childCls = FileClassOf(child->GetFormID());
 						if (result->samplePartSeen == 0 && child->GetFormType() == RE::FormType::kGBFM && (onBench || !childMaker.empty())) {
 							result->samplePartSeen = 1;
 							result->samplePart = childEditor.empty() ? 0 : 1;
@@ -2248,7 +2303,7 @@ bool BuildShipIndex(IndexResult* result)
 		addPart(form->GetFormID(), maker, categoryId, false);
 		if (created) {
 			addPart(created->GetFormID(), maker, categoryId, true);
-			setClass(created->GetFormID(), ClassFromModule(created, &keywordKey));
+			setClass(created->GetFormID(), FileClassOf(created->GetFormID()));
 		}
 		for (const auto& child : children) {
 			auto childMaker = child.maker;
@@ -2271,20 +2326,20 @@ bool BuildShipIndex(IndexResult* result)
 		result->gbfmCopied = static_cast<int>(moduleCopy.count);
 		for (auto* form : modules) {
 			if (!form || form->GetFormType() != RE::FormType::kGBFM) continue;
-			const auto maker = MakerFromModule(form, &keywordKey, result);
+			const auto maker = hsb::MakerOf(EditorIdOf(form, nullptr));
 			if (maker.empty()) {
 				++result->unknown;
 				continue;
 			}
 			addPart(form->GetFormID(), maker, 0, true);
-			setClass(form->GetFormID(), ClassFromModule(form, &keywordKey));
+			setClass(form->GetFormID(), FileClassOf(form->GetFormID()));
 		}
 	}
 
 	// On 1.16.244 the constructible and module arrays are empty, so the recipe
 	// walk stores no parts. The maker list already names those parts by plugin
-	// and local id. Resolve each one once here and read its class keyword.
-	// This runs once per open, not per frame.
+	// and local id. Resolve each one once here and take its class from the
+	// plugin file cache. This runs once per open, not per frame.
 	if (g_makerFileState.load() != 0) {
 		std::vector<std::pair<std::string, hsb::MakerRecord>> listed;
 		{
@@ -2310,10 +2365,9 @@ bool BuildShipIndex(IndexResult* result)
 			const FormRead hit = ReadForm(runtime);
 			if (hit.fault || !hit.form || hit.form->GetFormType() != RE::FormType::kGBFM) continue;
 			auto maker = hsb::LabelOf(item.second);
-			if (maker.empty()) maker = MakerFromModule(hit.form, &keywordKey, result);
 			if (maker.empty()) continue;
 			addPart(runtime, maker, 0, false);
-			setClass(runtime, ClassFromModule(hit.form, &keywordKey));
+			setClass(runtime, FileClassOf(runtime));
 		}
 	}
 
@@ -2373,11 +2427,12 @@ void LogIndexSample(const IndexResult& result)
 }
 
 // Purpose: build the module index once per open, after the player ini has been read.
-//    The movie's ready call can arrive on the first open, before the job tick loads
-//    Probe. Returning first leaves the once-per-open flag clear, so the existing ping
-//    still logs the sample with that setting. Inputs: none. Outputs: the cats line and,
-//    when Probe=1, the sample line. A failed read also sets the flag, so a visit does
-//    not walk the forms again. Dependencies: BuildShipIndex, g_settingsRead, g_menuOpen.
+//    Called from the job tick only. Returning first leaves the once-per-open flag
+//    clear, so a later tick still builds after settings, makers and class files.
+//    Inputs: none. Outputs: the finished index string, the cats line and, when
+//    Probe=1, the sample line. A failed read also sets the flag, so a visit does
+//    not walk the forms again. When the string is ready, one drive message delivers
+//    it to the movie. Dependencies: BuildShipIndex, g_settingsRead, g_menuOpen.
 void EnsureIndex()
 {
 	if (!g_settingsRead.load()) return;
@@ -2405,6 +2460,7 @@ void EnsureIndex()
 				result.benchVia, result.compHits, result.compFault, result.gbfmCopied);
 			Fact("index", why);
 			if (code >= 0) LogIndexSample(result);
+			if (g_indexPending.load()) AskDrive();
 			return;
 		}
 		g_indexPending.store(true);
@@ -2418,14 +2474,17 @@ void EnsureIndex()
 			result.parts, result.classA, result.classB, result.classC, result.classM, result.noClass);
 		Fact("index", klass);
 		LogIndexSample(result);
+		AskDrive();
 	} catch (const std::exception& err) {
 		DropIndex();
 		MarkIndexFailed();
 		NoteFault("index", err.what());
+		if (g_indexPending.load()) AskDrive();
 	} catch (...) {
 		DropIndex();
 		MarkIndexFailed();
 		NoteFault("index", nullptr);
+		if (g_indexPending.load()) AskDrive();
 	}
 }
 
@@ -2471,7 +2530,6 @@ void OnMovieCall(const std::string& kind, const std::string& body)
 		if (g_movieGen.load() == kMovieGen)
 			Fact("F19", std::string("invoke=1 ping=") + hsb::SanitizeFact(ping));
 	}
-	if (g_movieGen.load() == kMovieGen) EnsureIndex();
 	DriveFromMovie();
 }
 
@@ -3411,12 +3469,12 @@ void TryInstallCallback()
 	WakeMovie(menu.get());
 }
 
-// Purpose: read the module index once per open even when hsbDll never attaches, so one
-//    visit still logs the category counts and, with Probe=1, the editor-id sample.
+// Purpose: build the finished index string once per open on the job tick.
 // Inputs: none. Outputs: EnsureIndex's log lines, or nothing until the job has read the
-//    player ini (the sample line needs that Probe flag) and the builder is open.
-//    A later ping tries again. After a successful or failed read, g_indexBuilt stops
-//    further reads for this visit. This is not a frame poll.
+//    player ini, the maker list and the plugin class files, and the builder is open.
+//    A later tick tries again. After a successful or failed read, g_indexBuilt stops
+//    further reads for this visit. The window thread and the movie callback do not
+//    call this. This is not a frame poll.
 // Dependencies: EnsureIndex, g_settingsRead, g_menuOpen.
 void TryIndex()
 {
@@ -3480,7 +3538,6 @@ public:
 				Fact("F37", GetModuleHandleA("HorizonUI.dll") ? "HorizonUI.dll is loaded" : "HorizonUI.dll is not loaded");
 				LogCursor("open");
 				TryInstallCallback();
-				TryIndex();
 			} else {
 				Fact("F19", "builder closed");
 				ClearIndex();
@@ -3992,8 +4049,11 @@ void BuildApply()
 	// face once on open and again when the player changes the setting.
 	blob += "matchfont=" + hsb::SettingOr(ini, "Style", "MatchHorizonFont", "1") + "\n";
 	blob += "font=" + hsb::SettingOr(ini, "Style", "Font", "Exo2") + "\n";
-	blob += std::string("horizon=") + (coreFound ? "1" : "0") + "\n";
-	blob += "horizonface=" + (coreFound ? hsb::HorizonMappedFace(coreUser, coreDefault) : std::string("-")) + "\n";
+	// A leftover HorizonUI.user.ini is not Horizon UI. The font match uses the
+	// loaded module only, so a standalone install keeps Ship Builder's own Font.
+	const bool horizonDll = GetModuleHandleA("HorizonUI.dll") != nullptr;
+	blob += std::string("horizon=") + (horizonDll ? "1" : "0") + "\n";
+	blob += "horizonface=" + (horizonDll ? hsb::HorizonMappedFace(coreUser, coreDefault) : std::string("-")) + "\n";
 	blob += "scale=" + hsb::SettingOr(ini, "Layout", "UiScale", "1.00") + "\n";
 	blob += "density=" + hsb::SettingOr(ini, "Layout", "Density", "compact") + "\n";
 	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";
@@ -4213,16 +4273,17 @@ std::wstring GameDataDir()
 }
 
 // Purpose: read class keywords from every loaded plugin, once.
-// Inputs: the compiled plugin list. Outputs: g_classByForm and one counts line.
-//    A plugin name with a path separator is skipped. Later plugins replace an
-//    earlier class for the same runtime form. Dependencies: ReadPluginClasses,
-//    RuntimeFormId. Runs on the job tick, never per frame.
+// Inputs: the compiled plugin list, after SFSE reports data load. Outputs:
+//    g_classByForm and one counts line. A plugin name with a path separator is
+//    counted as failed. Later plugins replace an earlier class for the same
+//    runtime form. The early compiled list can hold only the masters, so this
+//    does not latch until the full list is loaded. Dependencies: ReadPluginClasses,
+//    RuntimeFormId, CopyCompiledPlugins. Runs on the job tick, never per frame.
 // Author: Moragar. Last modified: 2026-12-28.
 void EnsureClassFiles()
 {
 	if (g_classFileState.load() != 0) return;
-	auto* data = RE::TESDataHandler::GetSingleton();
-	if (!data) return;
+	if (!g_classDataReady.load()) return;
 	const auto root = GameDataDir();
 	if (root.empty()) return;
 	struct Loaded
@@ -4230,20 +4291,15 @@ void EnsureClassFiles()
 		std::uint8_t order;
 		std::string name;
 	};
+	constexpr int kClassPluginCap = 512;
+	std::vector<ClassPluginSlot> slots(static_cast<std::size_t>(kClassPluginCap));
+	int skipped = 0;
+	const int copied = CopyCompiledPlugins(slots.data(), kClassPluginCap, &skipped);
+	if (copied < 0) return;
 	std::vector<Loaded> loaded;
-	RE::BSTArray<RE::TESFile*>* groups[3] = {
-		&data->compiledFileCollection.files,
-		&data->compiledFileCollection.mediumFiles,
-		&data->compiledFileCollection.smallFiles,
-	};
-	for (auto* group : groups) {
-		const auto n = group->size();
-		for (std::uint32_t i = 0; i < n; ++i) {
-			RE::TESFile* file = (*group)[i];
-			if (!file || !hsb::ClassFileNameOk(file->fileName)) continue;
-			loaded.push_back(Loaded{ file->compileIndex, file->fileName });
-		}
-	}
+	loaded.reserve(static_cast<std::size_t>(copied));
+	for (int i = 0; i < copied; ++i)
+		loaded.push_back(Loaded{ slots[static_cast<std::size_t>(i)].order, slots[static_cast<std::size_t>(i)].name });
 	// No compiled plugin yet. Leave the flag clear so the next tick tries again.
 	if (loaded.empty()) return;
 	std::stable_sort(loaded.begin(), loaded.end(), [](const Loaded& a, const Loaded& b) {
@@ -4251,7 +4307,7 @@ void EnsureClassFiles()
 	});
 	std::unordered_map<std::uint32_t, char> built;
 	int files = 0;
-	int failed = 0;
+	int failed = skipped;
 	for (const auto& file : loaded) {
 		std::wstring path = root + WidenAscii(file.name);
 		std::vector<hsb::ClassFileHit> hits;
@@ -4293,9 +4349,10 @@ void EnsureClassFiles()
 //    reaches the hook makes the window thread confirm or reinstall it. After close it removes
 //    the hook. Inputs: the flags the menu sink and the movie callback set. Outputs: none.
 // Dependencies: FlushLog, EnsureMakerFiles, CheckPartCache, BuildApply, WriteIniNow,
-//    RunFileJobs, RunOnWindowThread. The tick makes no Scaleform call and opens no file itself
-//    (the logic test checks its body). EnsureMakerFiles does the one maker-list read.
-//    A tick that starts while another still runs returns at once.
+//    RunFileJobs, RunOnWindowThread, TryIndex. The tick makes no Scaleform call and opens no
+//    file itself (the logic test checks its body). EnsureMakerFiles does the one maker-list
+//    read. EnsureClassFiles reads the plugin class letters. TryIndex builds the finished
+//    index string once per open. A tick that starts while another still runs returns at once.
 // JOBTICK-BEGIN
 void JobTick()
 {
@@ -4329,6 +4386,9 @@ void JobTick()
 		}
 		if (g_writeIni.exchange(false)) WriteIniNow();
 		RunFileJobs();
+		// The finished index is built here, after settings, makers and class files.
+		// The window thread and the movie callback only receive that string.
+		TryIndex();
 		HWND hwnd = g_hooked.load() ? g_hwnd.load() : nullptr;
 		if (!hwnd) hwnd = GameWindow();
 		const auto now = GetTickCount64();
@@ -4552,6 +4612,17 @@ void InstallFreeAddHooks()
 	Fact("freeadd", "select and follow hooks installed");
 }
 
+// Purpose: note when the full compiled plugin list is loaded.
+// Inputs: one SFSE message. Outputs: g_classDataReady on post-data-load.
+//    kPostLoad is too early: the compiled list can still hold only the masters.
+void OnSfseMessage(SFSE::MessagingInterface::Message* message)
+{
+	if (!message) return;
+	if (message->type == SFSE::MessagingInterface::kPostDataLoad ||
+		message->type == SFSE::MessagingInterface::kPostPostDataLoad)
+		g_classDataReady.store(true);
+}
+
 bool Boot()
 {
 	g_pingMsg = RegisterWindowMessageW(L"HorizonShipBuilder.ProbePing");
@@ -4560,6 +4631,15 @@ bool Boot()
 	REX::INFO("HorizonShipBuilder {}", HSB_FILE_VERSION_STR);
 	EnsureSink();
 	if (!g_sinkReady.load()) Fact("F19", "UI singleton missing at load; sink retries on movie create");
+	if (auto* messages = SFSE::GetMessagingInterface()) {
+		if (!messages->RegisterListener(OnSfseMessage)) {
+			Fact("boot", "class scan listener missing");
+			g_classDataReady.store(true);
+		}
+	} else {
+		Fact("boot", "no messaging interface");
+		g_classDataReady.store(true);
+	}
 	if (auto* menus = SFSE::GetMenuInterface()) menus->Register(&OnMenuMovie);
 	if (auto* tasks = SFSE::GetTaskInterface()) {
 		tasks->AddPermanentTask([] { JobTick(); });

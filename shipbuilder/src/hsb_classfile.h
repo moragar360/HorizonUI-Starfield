@@ -96,6 +96,20 @@ namespace hsb
 		std::uint32_t formId, std::string& owner, std::uint32_t& localId)
 	{
 		const auto index = formId >> 24;
+		// Medium plugins store their own records with 0xFD, light plugins with 0xFE.
+		// Those bytes are not master indexes. The local id is the low 16 or 12 bits.
+		if (index == 0xFDu) {
+			localId = formId & 0xFFFFu;
+			if (localId == 0) return false;
+			owner = plugin;
+			return !owner.empty();
+		}
+		if (index == 0xFEu) {
+			localId = formId & 0xFFFu;
+			if (localId == 0) return false;
+			owner = plugin;
+			return !owner.empty();
+		}
 		localId = formId & 0x00FFFFFFu;
 		if (localId == 0) return false;
 		if (index < masters.size()) {
@@ -126,16 +140,37 @@ namespace hsb
 		return found;
 	}
 
+	// Purpose: read the next subrecord, including an XXXX size prefix.
+	// Inputs: the record body and the current offset. Outputs: signature, payload
+	//    size, and the offset of the payload. False when the record is truncated.
+	//    XXXX stores a 32-bit size for the following subrecord, whose own 16-bit
+	//    size is then ignored. Author: Moragar. Last modified: 2026-12-28.
+	inline bool ReadSubrecord(const std::string& body, std::size_t& pos, const char*& sig, std::uint32_t& size)
+	{
+		if (pos + 6 > body.size()) return false;
+		sig = body.data() + pos;
+		size = static_cast<unsigned char>(body[pos + 4]) |
+			(static_cast<unsigned>(static_cast<unsigned char>(body[pos + 5])) << 8);
+		pos += 6;
+		if (std::memcmp(sig, "XXXX", 4) == 0) {
+			if (size != 4 || pos + 4 > body.size()) return false;
+			std::memcpy(&size, body.data() + pos, 4);
+			pos += 4;
+			if (pos + 6 > body.size()) return false;
+			sig = body.data() + pos;
+			pos += 6;
+		}
+		return pos + size <= body.size();
+	}
+
 	inline void CollectKeywords(const std::string& body, std::vector<std::uint32_t>& keywords)
 	{
 		std::size_t pos = 0;
 		std::string component;
 		while (pos + 6 <= body.size()) {
-			const char* sig = body.data() + pos;
-			const auto size = static_cast<unsigned char>(body[pos + 4]) |
-				(static_cast<unsigned>(static_cast<unsigned char>(body[pos + 5])) << 8);
-			pos += 6;
-			if (pos + size > body.size()) return;
+			const char* sig = nullptr;
+			std::uint32_t size = 0;
+			if (!ReadSubrecord(body, pos, sig, size)) return;
 			if (std::memcmp(sig, "BFCB", 4) == 0) {
 				component.assign(body.data() + pos, size);
 				if (!component.empty() && component.back() == '\0') component.pop_back();
@@ -166,18 +201,19 @@ namespace hsb
 		if (!ReadExact(in, head, 24) || std::memcmp(head, "TES4", 4) != 0) return false;
 		std::uint32_t tes4Size = 0;
 		std::memcpy(&tes4Size, head + 4, 4);
-		if (tes4Size > 1u << 20) return false;
+		// Some patch plugins store a TES4 header larger than 1 MB. The group cap
+		// stays 256 MB and the inflate cap stays 1 MB. 8 MB covers the known
+		// 2.61 MB header without loading a whole master.
+		if (tes4Size > 8u << 20) return false;
 		std::string tes4(tes4Size, '\0');
 		if (tes4Size && !ReadExact(in, tes4.data(), tes4Size)) return false;
 		std::vector<std::string> masters;
 		{
 			std::size_t pos = 0;
 			while (pos + 6 <= tes4.size()) {
-				const auto size = static_cast<unsigned char>(tes4[pos + 4]) |
-					(static_cast<unsigned>(static_cast<unsigned char>(tes4[pos + 5])) << 8);
-				const char* sig = tes4.data() + pos;
-				pos += 6;
-				if (pos + size > tes4.size()) return false;
+				const char* sig = nullptr;
+				std::uint32_t size = 0;
+				if (!ReadSubrecord(tes4, pos, sig, size)) return false;
 				if (std::memcmp(sig, "MAST", 4) == 0 && masters.size() < 256) {
 					std::string name(tes4.data() + pos, size);
 					if (!name.empty() && name.back() == '\0') name.pop_back();

@@ -2808,9 +2808,19 @@ package
             }
             i++;
          }
-         // The card finished with no $CLASS. That is a checked "no class", not an
-         // unchecked part: a Class rule must fail it, and the column still shows a dash.
-         if(!sawClass) { row.cls = ""; }
+         // The card finished with no $CLASS. Keep a class letter the plugin index
+         // already stored. An empty card must not wipe that letter. Only a part
+         // with no stored letter is a checked "no class".
+         if(!sawClass)
+         {
+            var kept:String = "";
+            if(this.classByForm != null && id.length > 0 && this.classByForm[id] != null)
+            {
+               kept = String(this.classByForm[id]);
+            }
+            if(this.classLetter(kept)) { row.cls = kept; }
+            else { row.cls = ""; }
+         }
          this.fill(r);
          // rebuild reads the visible rows, which a held window keeps. The feed
          // stays off while the game list is the destination category.
@@ -2952,7 +2962,19 @@ package
          if(param1 == null) { return; }
          var id:String = this.classFormId(param1);
          var cached:Object = id.length > 0 && this.seen != null ? this.seen[id] : null;
-         if(cached != null && cached.cls != null) { param1.cls = cached.cls; return; }
+         if(cached != null && cached.cls != null)
+         {
+            var seenCls:String = String(cached.cls);
+            if(this.classLetter(seenCls)) { param1.cls = seenCls; return; }
+            // An empty card class must not hide a letter the plugin index stored.
+            if(this.classByForm != null && id.length > 0 && this.classByForm[id] != null)
+            {
+               var stored:String = String(this.classByForm[id]);
+               if(this.classLetter(stored)) { param1.cls = stored; return; }
+            }
+            param1.cls = seenCls;
+            return;
+         }
          if(this.classByForm != null && id.length > 0 && this.classByForm[id] != null)
          {
             var letter:String = String(this.classByForm[id]);

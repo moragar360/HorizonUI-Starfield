@@ -374,6 +374,9 @@ package
       private var hints:HsbBox;
       private var notice:HsbBox;
       internal var browser:HsbBrowser;
+      // Index payload that arrived before the browser existed. Applied once when
+      // the browser is created. Null means nothing is waiting.
+      private var pendingIndex:String = null;
       internal var colors:HsbColors;
       internal var flight:HsbFlight;
       internal var hangar:HsbHangar;
@@ -721,7 +724,11 @@ package
       public function index(param1:String):void
       {
          this.settle();
+         // The job tick can finish the index before the movie has built the browser.
+         // Hold that payload and apply it when the browser exists, so the class
+         // letters are not dropped for the visit.
          if(this.browser != null) { this.browser.applyIndex(param1); }
+         else { this.pendingIndex = param1; }
       }
 
       // Purpose: the front of the vanilla ProcessUserEvent chain. While a Horizon popup, dialog,
@@ -2477,6 +2484,11 @@ package
          this.cluster = this.box("HsbCluster");
          this.browser = new HsbBrowser(this.kit,this);
          this.layer.addChild(this.browser);
+         if(this.pendingIndex != null)
+         {
+            this.browser.applyIndex(this.pendingIndex);
+            this.pendingIndex = null;
+         }
          this.colors = new HsbColors(this.kit,this);
          this.layer.addChild(this.colors);
          this.hints = this.box("HsbHints");
