@@ -168,6 +168,23 @@ if (fs.existsSync(zipPath)) {
 	writeStoredZip(noSwfZip, noSwf);
 	const noSwfRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noSwfZip], { encoding: "utf8" });
 	expect(noSwfRun.status !== 0 && /fonts_horizon\.swf/.test(noSwfRun.stderr || ""), "a font module without fonts_horizon.swf fails the notice check");
+
+	const fontReadmes = [
+		"README-Exo2.md",
+		"README-HorizonAerospace.md",
+		"README-HorizonStellar.md",
+		"README-Nasal.md",
+		"README-Roboto.md",
+		"README-Saira.md",
+		"README-TitilliumWeb.md",
+	];
+	expect(fontReadmes.every((name) => entries.has("01 Horizon Font/Interface/HorizonUI/" + name)), "the font module ships one attribution README per face");
+	const noReadme = new Map(entries);
+	noReadme.delete("01 Horizon Font/Interface/HorizonUI/README-HorizonAerospace.md");
+	const noReadmeZip = path.join(work, "font-mod-no-readme.zip");
+	writeStoredZip(noReadmeZip, noReadme);
+	const noReadmeRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noReadmeZip], { encoding: "utf8" });
+	expect(noReadmeRun.status !== 0 && /README-HorizonAerospace\.md/.test(noReadmeRun.stderr || ""), "a font module missing an attribution README fails the notice check");
 }
 
 const coreStage = path.join(work, "stage-core");

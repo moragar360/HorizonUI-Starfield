@@ -35,8 +35,9 @@ powershell -NoProfile -File tools\pack_fomod.ps1 -StagingDir "<staging>" -OutDir
 The script copies into the tree it zips:
 
 - `LICENSE`, `EXCEPTIONS`, `COMMONLIBSF-COPYING`, `COMMONLIBSF-EXCEPTIONS`, `THIRD-PARTY-NOTICES.txt`, and a generated `SOURCE.txt` to `00 Core\SFSE\Plugins\HorizonUI\`
-- `OFL-Exo2.txt`, `OFL-Roboto.txt`, `OFL-Saira.txt`, `OFL-HorizonStellar.txt`, and `OFL-TitilliumWeb.txt` to `00 Core\Interface\HorizonUI\`
-- when the staging folder already contains `01 Horizon Font`, the Saira, Horizon Stellar, and Titillium notices again to `01 Horizon Font\Interface\HorizonUI\`
+- `OFL-Exo2.txt`, `OFL-Roboto.txt`, `OFL-Saira.txt`, `OFL-HorizonStellar.txt`, `OFL-TitilliumWeb.txt`, and `CC0-HorizonAerospace.txt` to `00 Core\Interface\HorizonUI\`
+- when the staging folder already contains `01 Horizon Font`, those six license files again, plus `THIRD-PARTY-NOTICES.txt` and the seven font attribution READMEs (`README-Exo2.md`, `README-HorizonAerospace.md`, `README-HorizonStellar.md`, `README-Nasal.md`, `README-Roboto.md`, `README-Saira.md`, `README-TitilliumWeb.md`) to `01 Horizon Font\Interface\HorizonUI\`
+- `CC0-HorizonAerospace.txt` is CC0 1.0 Universal, not OFL. Font source files such as `nasal.otf` stay in the source tree and are not copied into the FOMOD.
 
 `SOURCE.txt` names the tag, the full commit, both submodule commits, the release page (taken from the `origin` remote at pack time), and `docs/BUILD_DLL.md`. The script then runs `node tools\check_fomod_notices.js` on the zip and exits non-zero if a required file is missing, a license file does not match the repo bytes, `requiredInstallFiles` installs anything other than `00 Core`, the `Commit:` line is not the Horizon UI commit, or a `.pdb` is inside the zip.
 
