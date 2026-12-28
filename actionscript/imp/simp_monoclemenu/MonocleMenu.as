@@ -1383,6 +1383,15 @@ package
       private var hzsHostLabHarvest:String = "HARVEST";
       private var hzsHostLabScanned:String = "SCANNED";
       private var hzsHostUnitCr:String = "CR";
+      private var hzsHostLabContra:String = "CONTRABAND";
+      private var hzsHostLabSteal:String = "STEALING";
+      private var hzsHostLabTagged:String = "TAGGED";
+      private var hzsHostLabDead:String = "DEAD";
+      private var hzsHostLabDiseased:String = "DISEASED";
+      private var hzsHostLabRare:String = "RARE";
+      private var hzsHostLabEpic:String = "EPIC";
+      private var hzsHostLabLegend:String = "LEGENDARY";
+      private var hzsHostLabExotic:String = "EXOTIC";
       private var hzsHostTrTf:TextField = null;
       private var hzsHoverL:Sprite = null;
       private var hzsHoverTag:Sprite = null;
@@ -1547,10 +1556,19 @@ package
          var labHarvest:String = p.length > 27 && String(p[27]).length > 0 ? String(p[27]) : "HARVEST";
          var labScanned:String = p.length > 28 && String(p[28]).length > 0 ? String(p[28]) : "SCANNED";
          var unitCr:String = p.length > 29 && String(p[29]).length > 0 ? String(p[29]) : "CR";
+         var labContra:String = p.length > 30 && String(p[30]).length > 0 ? String(p[30]) : "CONTRABAND";
+         var labSteal:String = p.length > 31 && String(p[31]).length > 0 ? String(p[31]) : "STEALING";
+         var labTagged:String = p.length > 32 && String(p[32]).length > 0 ? String(p[32]) : "TAGGED";
+         var labDead:String = p.length > 33 && String(p[33]).length > 0 ? String(p[33]) : "DEAD";
+         var labDiseased:String = p.length > 34 && String(p[34]).length > 0 ? String(p[34]) : "DISEASED";
+         var labRare:String = p.length > 35 && String(p[35]).length > 0 ? String(p[35]) : "RARE";
+         var labEpic:String = p.length > 36 && String(p[36]).length > 0 ? String(p[36]) : "EPIC";
+         var labLegend:String = p.length > 37 && String(p[37]).length > 0 ? String(p[37]) : "LEGENDARY";
+         var labExotic:String = p.length > 38 && String(p[38]).length > 0 ? String(p[38]) : "EXOTIC";
          if(isNaN(infoK) || infoK <= 0) { infoK = 1; }
          if(isNaN(socK) || socK <= 0) { socK = 1; }
          if(isNaN(margin) || margin < 0) { margin = 40; }
-         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags && infoX == this.hzsHostInfoX && infoY == this.hzsHostInfoY && infoK == this.hzsHostInfoK && socX == this.hzsHostSocX && socY == this.hzsHostSocY && socK == this.hzsHostSocK && margin == this.hzsHostMargin && labInfo == this.hzsHostLabInfo && labBounty == this.hzsHostLabBounty && labBountyOn == this.hzsHostLabBountyOn && labSignal == this.hzsHostLabSignal && labUndisc == this.hzsHostLabUndisc && labRange == this.hzsHostLabRange && labPerson == this.hzsHostLabPerson && labSkills == this.hzsHostLabSkills && labNoBounty == this.hzsHostLabNoBounty && labNoSkill == this.hzsHostLabNoSkill && labTemp == this.hzsHostLabTemp && labRarity == this.hzsHostLabRarity && labRes == this.hzsHostLabRes && labHarvest == this.hzsHostLabHarvest && labScanned == this.hzsHostLabScanned && unitCr == this.hzsHostUnitCr) { return; }
+         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags && infoX == this.hzsHostInfoX && infoY == this.hzsHostInfoY && infoK == this.hzsHostInfoK && socX == this.hzsHostSocX && socY == this.hzsHostSocY && socK == this.hzsHostSocK && margin == this.hzsHostMargin && labInfo == this.hzsHostLabInfo && labBounty == this.hzsHostLabBounty && labBountyOn == this.hzsHostLabBountyOn && labSignal == this.hzsHostLabSignal && labUndisc == this.hzsHostLabUndisc && labRange == this.hzsHostLabRange && labPerson == this.hzsHostLabPerson && labSkills == this.hzsHostLabSkills && labNoBounty == this.hzsHostLabNoBounty && labNoSkill == this.hzsHostLabNoSkill && labTemp == this.hzsHostLabTemp && labRarity == this.hzsHostLabRarity && labRes == this.hzsHostLabRes && labHarvest == this.hzsHostLabHarvest && labScanned == this.hzsHostLabScanned && unitCr == this.hzsHostUnitCr && labContra == this.hzsHostLabContra && labSteal == this.hzsHostLabSteal && labTagged == this.hzsHostLabTagged && labDead == this.hzsHostLabDead && labDiseased == this.hzsHostLabDiseased && labRare == this.hzsHostLabRare && labEpic == this.hzsHostLabEpic && labLegend == this.hzsHostLabLegend && labExotic == this.hzsHostLabExotic) { return; }
          this.hzsHostAcc = acc;
          this.hzsHostFace = face.length > 0 ? face : null;
          this.hzsHostUnitM = um.length > 0 ? um : "m";
@@ -1581,6 +1599,15 @@ package
          this.hzsHostLabHarvest = labHarvest;
          this.hzsHostLabScanned = labScanned;
          this.hzsHostUnitCr = unitCr;
+         this.hzsHostLabContra = labContra;
+         this.hzsHostLabSteal = labSteal;
+         this.hzsHostLabTagged = labTagged;
+         this.hzsHostLabDead = labDead;
+         this.hzsHostLabDiseased = labDiseased;
+         this.hzsHostLabRare = labRare;
+         this.hzsHostLabEpic = labEpic;
+         this.hzsHostLabLegend = labLegend;
+         this.hzsHostLabExotic = labExotic;
          // Keep the sprites. A cleared map would orphan them on the display list.
          for(var hk:String in this.hzsHostMkMap)
          {
@@ -2436,6 +2463,7 @@ package
          s += "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0") + "|" + (this.bPickHasBounty ? "1" : "0") + "|" + (this.bPickBountyAccepted ? "1" : "0");
          s += "|" + this.hzsHostInfoX + "," + this.hzsHostInfoY + "," + String(this.hzsHostInfoK) + "," + this.hzsHostSocX + "," + this.hzsHostSocY + "," + String(this.hzsHostSocK);
          s += "|" + this.hzsHostLabInfo + "|" + this.hzsHostLabBounty + "|" + this.hzsHostLabBountyOn + "|" + this.hzsHostLabSignal + "|" + this.hzsHostLabUndisc + "|" + this.hzsHostLabPerson + "|" + this.hzsHostLabSkills + "|" + this.hzsHostLabNoBounty + "|" + this.hzsHostLabNoSkill;
+         s += "|" + this.hzsHostLabContra + "|" + this.hzsHostLabSteal + "|" + this.hzsHostLabTagged + "|" + this.hzsHostLabDead + "|" + this.hzsHostLabDiseased + "|" + this.hzsHostLabRare + "|" + this.hzsHostLabEpic + "|" + this.hzsHostLabLegend + "|" + this.hzsHostLabExotic;
          try { if(this.bDoingSocialScan && this.socialSpellList != null && this.socialSpellList.selectedEntry != null) { s += "|sel" + int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(eSel:Error) { }
          try { var bi:Object = this.hzsHostBtn("AButton_mc"); s += "|a" + (bi.vis ? "1" : "0") + (bi.en ? "1" : "0") + String(bi.key) + String(bi.lab); } catch(eA:Error) { }
          if(pa != null) { s += "|" + String(pa.uFormID) + "," + String(pa.uHandle) + "," + String(pa.uPickRefType) + "," + String(pa.sName) + "," + String(pa.bIsDiscovered) + "," + String(pa.uBountyAmount) + "," + String(pa.sTemperment) + "," + String(pa.sHarvestableString) + "," + String(pa.uRarity) + "," + String(pa.sBioscanType) + "," + String(pa.bIsAlive) + "," + String(pa.bIsContraband) + "," + String(pa.bIsStealing) + "," + String(pa.bIsTrackedForCrafting) + "," + String(pa.bIsDiseased); }
@@ -2573,6 +2601,18 @@ package
          }
          catch(e:Error) { }
          return t;
+      }
+      // Purpose: localized world-tag flag text. The English key stays on the chip so color still matches the HUD.
+      // Inputs: CONTRABAND, STEALING, TAGGED, DEAD, or DISEASED. Outputs: the style-synced label.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostFlagLab(fw:String) : String
+      {
+         if(fw == "CONTRABAND") { return this.hzsHostLabContra; }
+         if(fw == "STEALING") { return this.hzsHostLabSteal; }
+         if(fw == "TAGGED") { return this.hzsHostLabTagged; }
+         if(fw == "DEAD") { return this.hzsHostLabDead; }
+         if(fw == "DISEASED") { return this.hzsHostLabDiseased; }
+         return fw;
       }
       // Purpose: Horizon HUD card chrome. Filled outer rounded rect in the ring color, then a filled inner
       // rounded rect in the card background. Scaleform can drop the right edge of a stroked drawRoundRect,
@@ -2745,7 +2785,7 @@ package
             {
                var fw:String = String(flg[fi]);
                var fcol:uint = fw == "TAGGED" ? this.hzsHostAcc : (fw == "DEAD" ? 0x96A6AE : (fw == "DISEASED" ? 0xF2A93B : 0xFF5B5B));
-               var ft:TextField = this.hzsHostLabel(p,fw,fx0 + 12,-18,13,fcol);
+               var ft:TextField = this.hzsHostLabel(p,this.hzsHostFlagLab(fw),fx0 + 12,-18,13,fcol);
                var fcw:Number = ft.width + 24;
                p.graphics.beginFill(fcol,46 / 255);
                p.graphics.drawRoundRect(fx0,-28,fcw,26,13,13);
@@ -2769,7 +2809,7 @@ package
          var txt:String = this.hzsHostLabRange + " " + this.hzsHostDistText(Number(this.hzsHostDistN)).toUpperCase();
          var tf:TextField = this.hzsHostLabel(p,txt,10,4,13,0xC4D2D9);
          var w:Number = tf.width + 20;
-         this.hzsHostBox(p,w,24,12,0xFFFFFF,0.1);
+         this.hzsHostBox(p,w,24,14,0xFFFFFF,0.1);
          var k:Number = HZS_LRG ? 1.07 : 1;
          p.scaleX = p.scaleY = k;
          p.x = Math.round(this.stage.stageWidth * 0.5 - w * k / 2);
@@ -2799,10 +2839,10 @@ package
          if(t == uint(this.PICK_TYPE_FLORA) && pa.uRarity != null)
          {
             var ri:int = int(pa.uRarity);
-            if(ri == 1) { rar = "RARE"; }
-            else if(ri == 2) { rar = "EPIC"; }
-            else if(ri == 3) { rar = "LEGENDARY"; }
-            else if(ri == 4) { rar = "EXOTIC"; }
+            if(ri == 1) { rar = this.hzsHostLabRare; }
+            else if(ri == 2) { rar = this.hzsHostLabEpic; }
+            else if(ri == 3) { rar = this.hzsHostLabLegend; }
+            else if(ri == 4) { rar = this.hzsHostLabExotic; }
          }
          if(rar.length > 0)
          {

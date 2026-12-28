@@ -36289,7 +36289,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { margin = this.hzsMargin(); } catch(eMg:Error) { margin = 40; }
          var cr:String = "CR";
          try { if(this.hzUCr != null && String(this.hzUCr).length > 0) { cr = String(this.hzUCr); } } catch(eCr:Error) { cr = "CR"; }
-         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units) + "\t" + showInfo + "\t" + showTags + "\t" + infoX + "\t" + infoY + "\t" + String(infoK) + "\t" + socX + "\t" + socY + "\t" + String(socK) + "\t" + String(margin) + "\t" + this.hzsHostLab("SCAN INFO") + "\t" + this.hzsHostLab("BOUNTY") + "\t" + this.hzsHostLab("BOUNTY ACCEPTED") + "\t" + this.hzsHostLab("SIGNAL") + "\t" + this.hzsHostLab("UNDISCOVERED") + "\t" + this.hzsHostLab("RANGE") + "\t" + this.hzsHostLab("PERSON") + "\t" + this.hzsHostLab("SOCIAL SKILLS") + "\t" + this.hzsHostLab("No bounty") + "\t" + this.hzsHostLab("no social skill to use") + "\t" + this.hzsHostLab("TEMPERAMENT") + "\t" + this.hzsHostLab("RARITY") + "\t" + this.hzsHostLab("RESOURCES") + "\t" + this.hzsHostLab("HARVEST") + "\t" + this.hzsHostLab("SCANNED") + "\t" + cr;
+         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units) + "\t" + showInfo + "\t" + showTags + "\t" + infoX + "\t" + infoY + "\t" + String(infoK) + "\t" + socX + "\t" + socY + "\t" + String(socK) + "\t" + String(margin) + "\t" + this.hzsHostLab("SCAN INFO") + "\t" + this.hzsHostLab("BOUNTY") + "\t" + this.hzsHostLab("BOUNTY ACCEPTED") + "\t" + this.hzsHostLab("SIGNAL") + "\t" + this.hzsHostLab("UNDISCOVERED") + "\t" + this.hzsHostLab("RANGE") + "\t" + this.hzsHostLab("PERSON") + "\t" + this.hzsHostLab("SOCIAL SKILLS") + "\t" + this.hzsHostLab("No bounty") + "\t" + this.hzsHostLab("no social skill to use") + "\t" + this.hzsHostLab("TEMPERAMENT") + "\t" + this.hzsHostLab("RARITY") + "\t" + this.hzsHostLab("RESOURCES") + "\t" + this.hzsHostLab("HARVEST") + "\t" + this.hzsHostLab("SCANNED") + "\t" + cr + "\t" + this.hzsHostLab("CONTRABAND") + "\t" + this.hzsHostLab("STEALING") + "\t" + this.hzsHostLab("TAGGED") + "\t" + this.hzsHostLab("DEAD") + "\t" + this.hzsHostLab("DISEASED") + "\t" + this.hzsHostLab("RARE") + "\t" + this.hzsHostLab("EPIC") + "\t" + this.hzsHostLab("LEGENDARY") + "\t" + this.hzsHostLab("EXOTIC");
       }
       // Purpose: one localized hover label with tabs removed so the style string stays split-safe.
       // Inputs: an English Horizon label. Outputs: the cased translation. Author: Moragar. Last modified: 2026-12-27.
@@ -40158,6 +40158,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
 
 
 

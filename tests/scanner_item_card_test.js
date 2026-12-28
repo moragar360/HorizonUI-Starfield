@@ -249,7 +249,7 @@ block("constants", () => {
 	const HOST = rd("actionscript/scanner/hzs_host.as");
 	const pt = num(/p.y = Math.round\(this.stage.stageHeight \* 0.5 \+ ([\d.]+) \* k\);/, HOST);
 	expect(C.HZ_SC_PT === pt, "HZ_SC_PT = RANGE pill top " + pt);
-	expect(C.HZ_SC_PH === 28 && /this\.hzsHostBox\(p,w,24,12,/.test(HOST), "HZ_SC_PH = RANGE pill height " + C.HZ_SC_PH);
+	expect(C.HZ_SC_PH === 28 && /this\.hzsHostBox\(p,w,24,14,/.test(HOST), "HZ_SC_PH = RANGE pill height " + C.HZ_SC_PH);
 	expect(C.HZ_SC_TAGX === num(/c.x - ([\d.]+) \* k\)\);/, S), "HZ_SC_TAGX = world tag left offset");
 	expect(C.HZ_SC_TAGY === num(/var tpy:Number = Math.round\(c.y \+ ([\d.]+) \* k\);/, S), "HZ_SC_TAGY = world tag top offset");
 	expect(C.HZ_SC_TAGW === num(/var tw:Number = ([\d.]+);/, S), "HZ_SC_TAGW = world tag width");
