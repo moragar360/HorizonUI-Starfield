@@ -73,7 +73,13 @@ expect(/<typeDescriptor>\s*<type\s+name="Recommended"\s*\/>\s*<\/typeDescriptor>
 expect(/untick this to keep the game's quick menu or another mod's/i.test(plugBody), "the plugin description says to untick it to keep the game's or another mod's quick menu");
 expect(/HORIZON STYLE appears locked/.test(plugBody), "the plugin description says the F11 row appears locked when the module is not installed");
 expect(/Vortex update or reinstall that reuses your earlier choices may untick this/i.test(plugBody) && /re-tick it to keep Horizon's quick menu/i.test(plugBody), "the plugin description warns that a Vortex update reusing earlier choices may untick it, and to re-tick it to keep Horizon's quick menu");
-expect(/<group name="HUD and quick menu" type="SelectAny">/.test(cfg) && /<installStep name="Quick Menu"/.test(cfg) === false, "Quick Menu stays in the HUD and quick menu group (no separate install step)");
+expect(/<group name="HUD Modules" type="SelectAny">/.test(cfg) && /<installStep name="Quick Menu"/.test(cfg) === false, "Quick Menu stays in the HUD Modules group (no separate install step)");
+expect((cfg.match(/<installStep /g) || []).length === 4, "the installer has four steps");
+expect(/<installStep name="Comms Dialogue"/.test(cfg) === false, "Comms Dialogue is no longer a separate install step");
+expect(/<group name="Menu Modules" type="SelectAny">/.test(cfg), "Horizon Ship Builder is in the Menu Modules group");
+expect(/<plugin name="Comms \(Subtitles\)">/.test(cfg) && /Comms Dialogue is right below it in HUD Modules/.test(cfg), "Comms (Subtitles) points at Comms Dialogue in HUD Modules");
+expect(/<plugin name="Comms Dialogue \(Horizon Dialogue Menu\)">/.test(cfg) && /<folder source="11 Comms Dialogue"/.test(cfg), "Comms Dialogue installs 11 Comms Dialogue when checked");
+expect(/fileDependency file="Interface\\dialoguemenu\.swf" state="Active"/.test(cfg) && /CouldBeUsable/.test(cfg), "Comms Dialogue stays CouldBeUsable when another dialogue menu is found");
 
 expect(!/quick menu \(Core\)/i.test(cfg), "ModuleConfig.xml no longer calls the quick menu part of Core");
 expect(/untick Quick Menu \(Favorites\) on the Optional Modules page/.test(cfg), "the compatibility note points at the optional Quick Menu (Favorites) module");

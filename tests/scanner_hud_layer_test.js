@@ -39,7 +39,8 @@ expect(/public function hzsHostMotion\(/.test(HOST) && /public function hzsHostM
 expect(/public function hzHudScanMotion\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanMotion")), "motion apply updates the HUD without dirtying scanner cards");
 expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
-expect(!/hzsHostMarkSig/.test(HOST) && !/aScannableMarkers/.test(body(HOST, "hzsHostTick")), "marker screen points do not bump the host revision");
+expect(/this\.hzsHostMotSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostMotSample")), "the existing host tick samples live marker percents onto the motion revision only");
+expect(!/hzsHostMarkSig/.test(HOST) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostTick").split("hzsHostMotSample")[0]), "marker screen points do not bump the content revision");
 expect(/this\.hzsHostHoldSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "holder transform and button labels bump the host revision only when they change");
 expect(/this\.hzsHostSub\("MonocleMenuData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleMenuFreqData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonoclePickRefData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleKnownResourcesData"/.test(body(HOST, "hzsInit")), "the host subscribes to the four Monocle providers HUDMenu does not receive");
 expect(!/hzsHostOnCmp|hzsHostOnEnv|hzsHostOnLoc/.test(HOST), "the host does not pack compass or environment providers");

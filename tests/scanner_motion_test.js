@@ -56,7 +56,7 @@ class Sprite {
 		hzsHostBump() { this.hzsHostRevN++; this.hzsHostCache = null; },
 		hzsHostMotBump() { this.hzsHostMotRevN++; this.hzsHostMotCache = null; },
 	});
-	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostMotSigOf", "hzsHostRev", "hzsHostMotRev", "hzsHostMotion"]) R.bind(host, HOST, n);
+	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostMotSigOf", "hzsHostMotSample", "hzsHostRev", "hzsHostMotRev", "hzsHostMotion"]) R.bind(host, HOST, n);
 
 	const first = {
 		iScanDistance: 12,
@@ -74,8 +74,20 @@ class Sprite {
 	host.hzsHostOnFD({ data: turned });
 	expect(host.hzsHostRev() === contentRev, "a camera turn does not bump the content revision");
 	expect(host.hzsHostMotRev() === motRev + 1, "a camera turn bumps the motion revision");
-	const motion = host.hzsHostMotion();
-	expect(motion.indexOf("#hzm1") === 0 && motion.indexOf("d\t18") >= 0 && motion.indexOf("7,0.62,0.31") >= 0, "the motion snapshot carries the new distance and marker percents");
+
+	// The game can move marker percents on the live freq object without a new event.
+	// The existing host tick must notice that and bump motion only.
+	const live = host.hzsHostFD;
+	live.iScanDistance = 21;
+	live.aScannableMarkers[0].fScreenXPct = 0.71;
+	live.aScannableMarkers[0].fScreenYPct = 0.22;
+	const contentBeforeLive = host.hzsHostRev();
+	const motBeforeLive = host.hzsHostMotRev();
+	host.hzsHostMotSample();
+	expect(host.hzsHostRev() === contentBeforeLive, "a live percent change without a new freq event does not bump the content revision");
+	expect(host.hzsHostMotRev() === motBeforeLive + 1, "a live percent change without a new freq event bumps the motion revision");
+	const liveMotion = host.hzsHostMotion();
+	expect(liveMotion.indexOf("#hzm1") === 0 && liveMotion.indexOf("d\t21") >= 0 && liveMotion.indexOf("7,0.71,0.22") >= 0, "the motion snapshot reads the live freq object after the camera turn");
 
 	const marks = new Sprite();
 	const hud = R.baseHost({
@@ -129,19 +141,19 @@ class Sprite {
 	expect(x0 === Math.round(0.40 * 1920) && y0 === Math.round(0.50 * 1080), "the first marker draw places the POI from the packed percents");
 
 	hud.hzsDirty = false;
-	expect(hud.hzHudScanMotion(motion) === true, "the open layer accepts the motion snapshot");
+	expect(hud.hzHudScanMotion(liveMotion) === true, "the open layer accepts the motion snapshot");
 	expect(hud.hzsDirty === false, "motion apply leaves hzsDirty false");
-	expect(Number(hud.hzsFD.iScanDistance) === 18, "motion apply updates RANGE distance");
-	expect(Number(hud.hzsFD.aScannableMarkers[0].fScreenXPct) === 0.62 && Number(hud.hzsFD.aScannableMarkers[0].fScreenYPct) === 0.31, "motion apply updates POI screen percents");
+	expect(Number(hud.hzsFD.iScanDistance) === 21, "motion apply updates RANGE distance");
+	expect(Number(hud.hzsFD.aScannableMarkers[0].fScreenXPct) === 0.71 && Number(hud.hzsFD.aScannableMarkers[0].fScreenYPct) === 0.22, "motion apply updates POI screen percents");
 
 	hud.hzsDrawMarks();
 	const moved = hud.hzsMkI.getChildAt(0);
-	expect(moved.x === Math.round(0.62 * 1920) && moved.y === Math.round(0.31 * 1080), "the POI marker moves to the new screen coordinates");
+	expect(moved.x === Math.round(0.71 * 1920) && moved.y === Math.round(0.22 * 1080), "the POI marker moves to the new screen coordinates");
 	expect(moved.x !== x0 || moved.y !== y0, "the POI marker coordinates changed after the camera turn");
 	expect(hud.hzsDirty === false, "moving the marker does not set hzsDirty or rebuild scanner cards");
 
 	const rng = "RANGE " + String(hud.hzsFD.iScanDistance).toUpperCase();
-	expect(rng.indexOf("18") >= 0, "RANGE reads the motion distance");
+	expect(rng.indexOf("21") >= 0, "RANGE reads the motion distance");
 }
 
 R.finish("scanner_motion");

@@ -1312,7 +1312,9 @@ package
       // frequent env stay live on the HUD. Heading never enters this pack. Marker
       // screen percents and scan distance do not bump the content revision. They
       // ride a motion-only snapshot so the HUD can move POI markers and RANGE
-      // without rebuilding scanner cards. No panels, no settings file read, no font probe.
+      // without rebuilding scanner cards. The existing frame tick reads the live freq
+      // object, because those percents change while the camera turns even when no new
+      // freq event arrives. No panels, no settings file read, no font probe.
       // Author: Moragar. Last modified: 2026-12-27.
       private static const HZS_VERSION:String = "0.44.4.0";
       private static const HZS_LRG:Boolean = false;
@@ -1389,6 +1391,18 @@ package
          this.hzsHostMotRevN++;
          this.hzsHostMotCache = null;
       }
+      // Purpose: read the live MonocleMenuFreqData object already stored by the freq handler.
+      // The game updates fScreenXPct, fScreenYPct, and iScanDistance on that object while the
+      // camera turns. A new FromClientDataEvent is not required for those fields to change.
+      // 0.43.4 drew markers from this same live object every scanner frame. Sampling it on the
+      // existing host tick keeps POI markers locked to the world without a content rebuild.
+      // Inputs: hzsHostFD. Outputs: one motion revision bump when the motion signature changed.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMotSample() : void
+      {
+         var mot:String = this.hzsHostMotSigOf(this.hzsHostFD);
+         if(mot != this.hzsHostMotSig) { this.hzsHostMotSig = mot; this.hzsHostMotBump(); }
+      }
       // Purpose: keep the latest Monocle payload and bump only when card content changed.
       // Heading, marker screen percents, and scan distance never bump on their own.
       // Inputs: the provider event. Outputs: stored payload, and one revision bump on a content change.
@@ -1412,8 +1426,7 @@ package
             if(sig != this.hzsHostFdSig) { this.hzsHostFdSig = sig; this.hzsHostBump(); }
             // Camera turns change screen percents and scan distance. Those stay off
             // the content signature so a look does not rebuild scanner cards.
-            var mot:String = this.hzsHostMotSigOf(e.data);
-            if(mot != this.hzsHostMotSig) { this.hzsHostMotSig = mot; this.hzsHostMotBump(); }
+            this.hzsHostMotSample();
          }
          catch(x:Error) { }
       }
@@ -1573,12 +1586,15 @@ package
          catch(e0:*) { }
       }
       // Purpose: hide vanilla clips, and bump the bridge only when scanner-movie state changed.
-      // Heading stays on the HUD. Marker screen percents and scan distance do not bump here.
-      // Inputs: the current frame. Outputs: one revision bump when the mirror changes.
-      // Author: Moragar. Last modified: 2026-12-24.
+      // Heading stays on the HUD. Marker screen percents and scan distance are sampled here
+      // from the live freq object and bump only the motion revision.
+      // Inputs: the current frame. Outputs: one content bump when the mirror changes, and one
+      // motion bump when POI screen percents or scan distance changed.
+      // Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostTick(e:Event) : void
       {
          try { this.hzsHideVanilla(); } catch(e0:Error) { }
+         try { this.hzsHostMotSample(); } catch(eM:Error) { }
          var sig:String = (this.isMenuClosing ? "1" : "0") + "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0");
          try { sig += "|" + (this.bPickHasBounty ? "1" : "0") + (this.bPickBountyAccepted ? "1" : "0"); } catch(eB:Error) { }
          try { if(this.bDoingSocialScan && this.socialSpellList != null && this.socialSpellList.selectedEntry != null) { sig += "|" + int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(eS:Error) { }

@@ -33,34 +33,10 @@
     </installStep>
     <installStep name="Optional Modules">
       <optionalFileGroups order="Explicit">
-        <group name="Menus" type="SelectAny">
+        <group name="HUD Modules" type="SelectAny">
           <plugins order="Explicit">
-            <plugin name="Horizon Ship Builder">
-              <description>Gives the ship builder the Horizon look, with a parts browser that groups parts by maker, search, saved filters, and color schemes. It is ticked by default and still optional; untick Horizon Ship Builder to keep the game's ship builder or another ship builder mod. Install either this option or standalone Horizon UI: Ship Builder, not both; if the installer finds a ship builder already installed, this option starts unticked, so re-tick it only if you want Horizon Ship Builder to replace that one.</description>
-              <files>
-                <folder source="70 Ship Builder" destination="" priority="0"/>
-              </files>
-              <conditionFlags>
-                <flag name="ShipBuilder">On</flag>
-              </conditionFlags>
-              <typeDescriptor>
-                <dependencyType>
-                  <defaultType name="Recommended"/>
-                  <patterns>
-                    <pattern>
-                      <dependencies operator="Or">
-                        <fileDependency file="Interface\spaceshipeditormenu.swf" state="Active"/>
-                        <fileDependency file="Interface\spaceshipeditormenu_lrg.swf" state="Active"/>
-                        <fileDependency file="SFSE\Plugins\HorizonShipBuilder.dll" state="Active"/>
-                      </dependencies>
-                      <type name="CouldBeUsable"/>
-                    </pattern>
-                  </patterns>
-                </dependencyType>
-              </typeDescriptor>
-            </plugin>
-            <plugin name="Comms (Subtitles and Dialogue)">
-              <description>Gives subtitles and the speaker card the Horizon look, and adds Horizon cards for game messages and companion reactions. It is ticked by default; untick it to keep the game's subtitles or another subtitles mod. If you keep it, the next page asks whether you also want the Horizon dialogue menu.</description>
+            <plugin name="Comms (Subtitles)">
+              <description>Gives subtitles and the speaker card the Horizon look, and adds Horizon cards for game messages and companion reactions. It is ticked by default; untick it to keep the game's subtitles or another subtitles mod. Comms Dialogue is right below it in HUD Modules; untick Comms Dialogue to skip Horizon dialogue if you use another dialogue mod.</description>
               <files>
                 <folder source="10 Comms" destination="" priority="0"/>
               </files>
@@ -86,10 +62,33 @@
                 </dependencyType>
               </typeDescriptor>
             </plugin>
-          </plugins>
-        </group>
-        <group name="HUD and quick menu" type="SelectAny">
-          <plugins order="Explicit">
+            <plugin name="Comms Dialogue (Horizon Dialogue Menu)">
+              <description>Gives the dialogue menu, the list of replies when you talk to someone, the Horizon look. It is ticked by default. Untick it to keep the dialogue menu you already have, either the game's own or another dialogue mod. If you use another dialogue menu mod, Horizon dialogue replaces it when this is ticked. Ship hail menus are not changed. The dialogue settings on the F11 Comms tab stay locked when this is unticked. Keep Comms (Subtitles) ticked with this option so the Horizon dialogue menu and the Comms cards stay together.</description>
+              <files>
+                <folder source="11 Comms Dialogue" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="CommsDialogue">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <dependencyType>
+                  <defaultType name="Recommended"/>
+                  <patterns>
+                    <!-- Another dialogue mod's ini files or a loose dialoguemenu.swf. FOMOD cannot also
+                         test that comms_dialogue.marker is ABSENT, so a previous Horizon dialogue install
+                         also triggers this. CouldBeUsable starts the option unticked so another dialogue mod stays. -->
+                    <pattern>
+                      <dependencies operator="Or">
+                        <fileDependency file="Interface\Enhanced Dialogue Interface - My Edits.ini" state="Active"/>
+                        <fileDependency file="Interface\Enhanced Dialogue Interface.ini" state="Active"/>
+                        <fileDependency file="Interface\dialoguemenu.swf" state="Active"/>
+                      </dependencies>
+                      <type name="CouldBeUsable"/>
+                    </pattern>
+                  </patterns>
+                </dependencyType>
+              </typeDescriptor>
+            </plugin>
             <plugin name="Quick Menu (Favorites)">
               <description>Gives the quick menu, the favorites cross, the Horizon look, with your assigned items shown as Horizon cards. It is ticked by default; untick this to keep the game's quick menu or another mod's. A Vortex update or reinstall that reuses your earlier choices may untick this, so re-tick it to keep Horizon's quick menu; if it is not installed, F11 &gt; CARDS &gt; QUICK MENU &gt; HORIZON STYLE appears locked.</description>
               <files>
@@ -140,59 +139,27 @@
             </plugin>
           </plugins>
         </group>
-      </optionalFileGroups>
-    </installStep>
-    <installStep name="Comms Dialogue">
-      <visible>
-        <flagDependency flag="Comms" value="On"/>
-      </visible>
-      <optionalFileGroups order="Explicit">
-        <group name="Dialogue menu" type="SelectExactlyOne">
+        <group name="Menu Modules" type="SelectAny">
           <plugins order="Explicit">
-            <plugin name="Horizon dialogue (replaces other dialogue mods)">
-              <description>Gives the dialogue menu, the list of replies when you talk to someone, the Horizon look. If you use another dialogue menu mod, Horizon dialogue replaces it, so pick this only if you want the Horizon one. Ship hail menus are not changed.</description>
+            <plugin name="Horizon Ship Builder">
+              <description>Gives the ship builder the Horizon look, with a parts browser that groups parts by maker, search, saved filters, and color schemes. It is ticked by default and still optional; untick Horizon Ship Builder to keep the game's ship builder or another ship builder mod. Install either this option or standalone Horizon UI: Ship Builder, not both; if the installer finds a ship builder already installed, this option starts unticked, so re-tick it only if you want Horizon Ship Builder to replace that one.</description>
               <files>
-                <folder source="11 Comms Dialogue" destination="" priority="0"/>
+                <folder source="70 Ship Builder" destination="" priority="0"/>
               </files>
               <conditionFlags>
-                <flag name="CommsDialogue">On</flag>
+                <flag name="ShipBuilder">On</flag>
               </conditionFlags>
               <typeDescriptor>
                 <dependencyType>
                   <defaultType name="Recommended"/>
                   <patterns>
-                    <!-- Another dialogue mod's ini files or a loose dialoguemenu.swf. FOMOD cannot also
-                         test that comms_dialogue.marker is ABSENT, so a previous Horizon dialogue install
-                         also triggers this. -->
                     <pattern>
                       <dependencies operator="Or">
-                        <fileDependency file="Interface\Enhanced Dialogue Interface - My Edits.ini" state="Active"/>
-                        <fileDependency file="Interface\Enhanced Dialogue Interface.ini" state="Active"/>
-                        <fileDependency file="Interface\dialoguemenu.swf" state="Active"/>
+                        <fileDependency file="Interface\spaceshipeditormenu.swf" state="Active"/>
+                        <fileDependency file="Interface\spaceshipeditormenu_lrg.swf" state="Active"/>
+                        <fileDependency file="SFSE\Plugins\HorizonShipBuilder.dll" state="Active"/>
                       </dependencies>
                       <type name="CouldBeUsable"/>
-                    </pattern>
-                  </patterns>
-                </dependencyType>
-              </typeDescriptor>
-            </plugin>
-            <plugin name="Skip Horizon dialogue (use if another dialogue mod is installed)">
-              <description>Keeps the dialogue menu you already have, either the game's own or another dialogue mod, and installs only the Horizon subtitles from Comms. The dialogue settings on the F11 Comms tab stay locked. Pick this if you want to keep another dialogue mod.</description>
-              <conditionFlags>
-                <flag name="CommsDialogue">Off</flag>
-              </conditionFlags>
-              <typeDescriptor>
-                <dependencyType>
-                  <defaultType name="Optional"/>
-                  <patterns>
-                    <!-- Same list as above: Skip becomes Recommended when another dialogue mod is detected. -->
-                    <pattern>
-                      <dependencies operator="Or">
-                        <fileDependency file="Interface\Enhanced Dialogue Interface - My Edits.ini" state="Active"/>
-                        <fileDependency file="Interface\Enhanced Dialogue Interface.ini" state="Active"/>
-                        <fileDependency file="Interface\dialoguemenu.swf" state="Active"/>
-                      </dependencies>
-                      <type name="Recommended"/>
                     </pattern>
                   </patterns>
                 </dependencyType>
