@@ -59,9 +59,25 @@ package
          this.addChild(this.ink);
       }
 
+      // Purpose: clear the card for the next full paint.
+      // Inputs: none. Outputs: children removed, card graphics cleared, a fresh ink layer.
+      //    The parts list keeps its row drawings on a child named listInk. That child
+      //    leaves with the others, and its strokes are cleared here so a later paint
+      //    cannot put an old tree guide, selection bar, or chevron back on the card.
+      // Dependencies: kit.forget. Author: Moragar. Last modified: 2026-12-28.
       internal function wipe():void
       {
          this.kit.forget(this);
+         var li:int = 0;
+         while(li < this.numChildren)
+         {
+            var inkChild:DisplayObject = this.getChildAt(li);
+            if(inkChild != null && inkChild.name == "listInk")
+            {
+               (inkChild as Sprite).graphics.clear();
+            }
+            li++;
+         }
          while(this.numChildren > 0)
          {
             var child:DisplayObject = this.getChildAt(0);

@@ -5590,7 +5590,9 @@ static void CheckRound4(const fs::path& root)
 			Has(FunctionBody(browser, "paintList"), "this.rowField(marked ? \"nameSel\" : \"name\",14,color,marked);") &&
 			Has(FunctionBody(browser, "paintList"), "this.beginRows();") &&
 			Has(FunctionBody(browser, "paintList"), "this.endRows();") &&
-			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();"}) &&
+			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();", "this.listInk = null;", "this.ensureListInk();", "this.listInk.graphics.clear();"}) &&
+			Has(FunctionBody(ReadFile(as / "HsbBox.as"), "wipe", "internal"), "inkChild.name == \"listInk\"") &&
+			Has(FunctionBody(ReadFile(as / "HsbBox.as"), "wipe", "internal"), "graphics.clear();") &&
 			Has(FunctionBody(browser, "onWheel", "override internal"), "this.invalidateList();") &&
 			!Has(FunctionBody(browser, "onWheel", "override internal"), "wipe(") &&
 			!Has(FunctionBody(browser, "onWheel", "override internal"), "this.invalidate();") &&

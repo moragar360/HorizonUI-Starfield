@@ -4669,6 +4669,89 @@ scenario("mouse moves reach Scaleform with live stage coordinates at 1080p and 1
 		"raw motion still returns before any HOT or capture test, so a Settings-open visit cannot eat thousands of motion packets");
 });
 
+scenario("a full paint and wipe clear the list ink after groups collapse", () => {
+	const t = load();
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	new screen.Sprite().addChild(b);
+	b.hsb = {
+		settle() {}, frame: () => 1, debugging: false, note() {}, holdsPointer: () => false,
+		density: "compact", groupsBy: () => true, groupMode: "both", groupLabel: () => "TYPE + MAKER",
+		bannerWanted: () => false, pillsWarning: () => "", keyName: () => "",
+		isCompact: () => false, browserWidth: 0, browserHeight: 0, margin: 34, uiScale: 1,
+		viewRect: () => ({ x: 0, y: 0, width: 1920, height: 1080 }),
+		pills: { onFor: () => [] }, collapsed: {}, columnSets: {}, place() {},
+	};
+	b.visible = true;
+	b.collapsed = false;
+	b.grid = false;
+	b.readOnly = false;
+	b.loadingTab = "";
+	b.lap = null;
+	b.upgrade = false;
+	b.tabName = "Weapons";
+	b.tabId = "Weapons";
+	b.horizonCat = "";
+	b.browseTab = "";
+	b.findOn = false;
+	b.findText = "";
+	b.findShown = "";
+	const row = (id, name, maker) => ({ id: String(id), name, maker, size: "", partType: "Weapon", category: "", disabled: false, prefix: "", variants: 1 });
+	b.rows = [row(1, "Gun A", "Shinigami"), row(2, "Gun B", "Horizon Defense"), row(3, "Gun C", "Unsorted")];
+	b.shownRows = b.rows.slice();
+	b.open = {};
+	b.scroll = 0;
+	b.selId = "1";
+	b.columnSets = {};
+	b.statId = "hull";
+	b.statName = "Hull";
+	b.sortCol = "";
+	b.sortDesc = false;
+	b.statLabels = {};
+	// The header is not under test. The full paint still wipes, clears list ink, and draws the rows.
+	b.paintStripTop = (w, pad, y) => y + 20;
+	b.paintStrip = (w, pad, y) => y + 20;
+	b.paintScanBanner = (w, pad, y) => y;
+	// Expanded child rows draw a tree guide, a selection bar, and a depth-1 chevron.
+	b.flat = [
+		{ type: "group", key: "m:Weapon", label: "Weapon", rows: b.rows.slice(0, 2), open: true, depth: 0 },
+		{ type: "sub", key: "k:Weapon|Shinigami", label: "Shinigami", rows: [b.rows[0]], open: true, depth: 1 },
+		{ type: "leaf", row: b.rows[0], depth: 2, short: "Gun A" },
+		{ type: "group", key: "u:Unsorted", label: "Unsorted", rows: [b.rows[2]], open: false, depth: 0 },
+	];
+	b.paint();
+	const ink = () => (b.listInk && b.listInk.graphics ? b.listInk.graphics.shapes() : []);
+	const guides = () => ink().filter((s) => s.op === "rect" && s.w === 1 && s.fill && s.fill.color === 0x2A3238);
+	const accents = () => ink().filter((s) => s.op === "rect" && s.w === 3 && s.fill && s.fill.color === (t.kit.accent >>> 0));
+	expect(guides().length > 0, "an open maker row draws a tree guide (" + guides().length + ")");
+	expect(accents().length > 0, "the selected part draws its accent bar (" + accents().length + ")");
+	const stale = b.listInk;
+	// Collapse to the two top headers, the way the list looks after the groups close.
+	b.flat = [
+		{ type: "group", key: "m:Weapon", label: "Weapon", rows: b.rows.slice(0, 2), open: false, depth: 0 },
+		{ type: "group", key: "u:Unsorted", label: "Unsorted", rows: [b.rows[2]], open: false, depth: 0 },
+	];
+	b.selId = "";
+	b.paint();
+	expect(b.listInk !== stale, "the full paint drops the list sprite wipe took off the card");
+	expect(guides().length === 0, "no tree guide stays below the collapsed groups (" + guides().length + ")");
+	expect(accents().length === 0, "no selection accent stays after the groups collapse (" + accents().length + ")");
+	const chevrons = ink().filter((s) => s.op === "path");
+	expect(chevrons.length === 2, "only the two collapsed headers keep a chevron (" + chevrons.length + ")");
+	// wipe() itself clears the sprite it removes, even if a caller kept the old object.
+	b.flat = [
+		{ type: "group", key: "m:Weapon", label: "Weapon", rows: b.rows.slice(0, 2), open: true, depth: 0 },
+		{ type: "sub", key: "k:Weapon|Shinigami", label: "Shinigami", rows: [b.rows[0]], open: true, depth: 1 },
+		{ type: "leaf", row: b.rows[0], depth: 2, short: "Gun A" },
+	];
+	b.selId = "1";
+	b.paint();
+	const kept = b.listInk;
+	expect(kept.graphics.shapes().length > 0, "the open list drew on list ink again");
+	b.wipe();
+	expect(kept.graphics.shapes().length === 0, "wipe clears the list ink it removes");
+});
+
 scenario("parts wheel and hover repaint the list without wipe", () => {
 	const t = load();
 	t.env.HorizonShipBuilder = t.Hub.statics;

@@ -1755,6 +1755,31 @@ scenario("a group header comes from the one field its mode names: type modes nev
 	expect(same(maker.heads(), ["Deimos 2", "Mercury 2", "Nova Galactic 1"]), "BY MAKER is the makers, as before (" + maker.heads().join(" | ") + ")");
 });
 
+scenario("TYPE + MAKER opens the one type group so its makers are in view, until the player closes it", () => {
+	const both = tagWorld("both");
+	expect(same(both.heads(), ["Hab 5", "  Mercury 2", "  Deimos 2", "  Nova Galactic 1"]), "one type opens and its maker subgroups are listed (" + both.heads().join(" | ") + ")");
+	const hab = both.browser.flat.find((f) => f.type === "group" && f.label === "Hab");
+	expect(hab !== undefined && hab.open === true, "the sole type group starts open");
+	both.browser.onAct("group", String(hab.key));
+	expect(same(both.heads(), ["Hab 5"]), "a press on that header closes it (" + both.heads().join(" | ") + ")");
+	both.browser.rebuild();
+	expect(same(both.heads(), ["Hab 5"]) && both.browser.flat.find((f) => f.type === "group").open !== true, "the close stays closed on the next rebuild");
+	const type = tagWorld("type");
+	expect(same(type.heads(), ["Hab 5"]), "BY TYPE still starts with the one type closed (" + type.heads().join(" | ") + ")");
+	const maker = tagWorld("maker");
+	expect(same(maker.heads(), ["Deimos 2", "Mercury 2", "Nova Galactic 1"]), "BY MAKER still lists the makers closed (" + maker.heads().join(" | ") + ")");
+	// Two types stay closed, the same as before this rule.
+	const mixed = makeWorld({
+		tabs: [{ name: "Habs", parts: [part(31, "Hab A"), part(32, "Shield A")] }],
+		start: 0, answerAll: true,
+		makers: { 31: "Deimos\tHab\t\t", 32: "Horizon\tShield\t\t" },
+	});
+	mixed.hub.groupMode = "both";
+	mixed.game.show();
+	const mixedHeads = mixed.browser.flat.filter((f) => f.type !== "leaf").map((f) => f.label + " " + f.rows.length);
+	expect(same(mixedHeads, ["Hab 1", "Shield 1"]), "two type groups stay closed (" + mixedHeads.join(" | ") + ")");
+});
+
 scenario("BY TAG groups by tag, with the untagged parts in a last group", () => {
 	const w = tagWorld("tag");
 	expect(same(w.heads(), ["Armory 1", "Mercury Mod 2", "Workshop 1", "No tag 1"]), "one group a tag in A to Z order, then No tag (" + w.heads().join(" | ") + ")");

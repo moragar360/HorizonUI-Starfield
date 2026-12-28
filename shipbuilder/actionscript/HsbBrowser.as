@@ -373,6 +373,9 @@ package
       // List graphics sit on their own sprite so a wheel or a hover can clear the
       // rows without wiping the header. paintedFull is true only after a full paint.
       private var listInk:Sprite;
+      // TYPE + MAKER on a tab with one named type opens that type until the player
+      // closes it. The key is set while the list is rebuilt; "" when the rule is off.
+      private var soleTypeKey:String = "";
       private var paintedFull:Boolean = false;
       private var listDirty:Boolean = false;
       private var chromeHits:int = 0;
@@ -1121,6 +1124,9 @@ package
       //    toggle flips the flag in both.
       private function groupOpen(param1:String):Boolean
       {
+         // A sole type group in TYPE + MAKER starts open. An unset flag means the
+         // player has not closed it. BY TYPE and BY MAKER still start closed.
+         if(!this.upgrade && param1 == this.soleTypeKey && this.soleTypeKey.length > 0 && this.open[param1] == null) { return true; }
          return this.upgrade ? this.open[param1] != true : this.open[param1] == true;
       }
 
@@ -3968,6 +3974,7 @@ package
          // only a closed header.
          var finding:Boolean = this.findText.length > 0;
          var mode:String = this.hsb.groupMode;
+         this.soleTypeKey = "";
          if(mode != "off" && !this.grid && !this.readOnly)
          {
             var makers:Array = [];
@@ -3988,6 +3995,14 @@ package
                if(b == "Other" || b == NO_TAG) { return -1; }
                return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
             });
+            // One named type, such as every weapon on WEAPONS: open that type so the
+            // maker subgroups are in the list. Unsorted stays its own group. A flag
+            // the player already set is left alone, including an explicit close.
+            this.soleTypeKey = "";
+            if(mode == "both" && !this.upgrade && makers.length == 1)
+            {
+               this.soleTypeKey = this.groupKey("m:" + String(makers[0]));
+            }
             var g:int = 0;
             while(g < makers.length)
             {
@@ -7298,7 +7313,17 @@ package
                this.invalidate();
                break;
             case "group":
-               this.open[String(param2)] = this.open[String(param2)] != true;
+               // The sole TYPE + MAKER type starts open with no flag. The first press
+               // closes it; a later press uses the same flip as every other group.
+               var groupId:String = String(param2);
+               if(!this.upgrade && this.open[groupId] == null && groupId == this.soleTypeKey && this.soleTypeKey.length > 0)
+               {
+                  this.open[groupId] = false;
+               }
+               else
+               {
+                  this.open[groupId] = this.open[groupId] != true;
+               }
                this.rebuild();
                this.invalidate();
                break;
@@ -8534,6 +8559,9 @@ package
          this.parkGrid();
          this.parkRows();
          this.wipe();
+         // wipe() takes the old list sprite off the card. Drop it so the next paint
+         // starts a list layer with no strokes from the rows that were just closed.
+         this.listInk = null;
          if(!this.visible) { this.clearLoading(); return; }
          var k:HsbKit = this.kit;
          var cmp:Boolean = this.compactOn();
@@ -8552,6 +8580,7 @@ package
          // List ink goes on before the grid holder and the row holder, so tile
          // and row labels stay above the row graphics.
          this.ensureListInk();
+         this.listInk.graphics.clear();
          if(this.grid) { y = this.paintGridTop(w,pad,y,h - k.u(30) - 8); }
          else
          {
@@ -8635,7 +8664,9 @@ package
       }
 
       // Purpose: the sprite that holds list and tile graphics, above the header ink.
-      // Inputs: none. Outputs: listInk on the card. Dependencies: wipe recreates ink.
+      // Inputs: none. Outputs: listInk on the card, with no leftover strokes when the
+      //    sprite is new or was taken off the card by wipe().
+      // Dependencies: wipe recreates ink and clears the old listInk.
       private function ensureListInk():void
       {
          if(this.listInk == null)
@@ -8644,7 +8675,11 @@ package
             this.listInk.name = "listInk";
             this.listInk.mouseEnabled = false;
          }
-         if(this.listInk.parent != this) { this.addChild(this.listInk); }
+         if(this.listInk.parent != this)
+         {
+            this.listInk.graphics.clear();
+            this.addChild(this.listInk);
+         }
       }
 
       private function get listGfx():Graphics
