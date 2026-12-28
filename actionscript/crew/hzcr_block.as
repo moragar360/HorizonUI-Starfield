@@ -9,6 +9,7 @@
       // Temporary in-game diagnosis. Logs one line per list paint or click. No frame listener.
       private static const HZCR_DEBUG:Boolean = true;
       private var hzcrOn:Boolean = false;
+      private var hzcrDbg:String = "";
       private var hzcrRoot:Sprite = null;
       private var hzcrChrome:Sprite = null;
       private var hzcrHead:Sprite = null;
@@ -60,6 +61,7 @@
       private var hzcrProf:String = "";
       private var hzcrOpenMs:int = 0;
       private var hzcrStageBound:Boolean = false;
+      private var hzcrRootBound:Boolean = false;
       private var hzcrModeBtns:Array = null;
       private var hzcrFiltBtns:Array = null;
       private var hzcrPtrDown:Boolean = false;
@@ -175,6 +177,10 @@
       // Purpose: last open/select/search/filter/scroll/view timings for the DLL log.
       public function hzcrProfile() : String
       {
+         // Click and search notes must survive the next list paint. The paint
+         // summary is returned only when no input note is waiting.
+         if(this.hzcrProf != null && this.hzcrProf.indexOf("dbg=") != 0 && this.hzcrProf.indexOf("open=") != 0) { return this.hzcrProf; }
+         if(this.hzcrDbg != null && this.hzcrDbg.length > 0) { return this.hzcrDbg; }
          return this.hzcrProf;
       }
 
@@ -220,12 +226,18 @@
       {
          if(!this.hzcrOn || !this.hzcrSearchOn || code == null) { return; }
          try { this.hzcrSearchKeyDo(code); }
-         catch(searchErr:Error) { }
+         catch(searchErr:Error)
+         {
+            if(HZCR_DEBUG) { this.hzcrProf = "search=fault " + String(searchErr.message); }
+         }
       }
 
       private function hzcrSearchKeyDo(code:String) : void
       {
          if(!this.hzcrOn || !this.hzcrSearchOn || code == null) { return; }
+         // Record that a key reached the movie before the roster repaint. A later
+         // paint fault used to be swallowed, and the log then showed only capture on/off.
+         if(HZCR_DEBUG) { this.hzcrProf = "search=key"; }
          var t0:int = getTimer();
          if(code == "cancel" || code == "tabnext" || code == "tabprev")
          {
@@ -285,6 +297,15 @@
       // Constructor boot often runs before stage exists, which left Search dead on first open.
       private function hzcrBindStage() : void
       {
+         // Mission Log binds the stage. ShipCrewMenu can miss that stage listener,
+         // so the Horizon root also records the press. Binding waits until stage
+         // exists. A root-only bind must not mark the stage as bound.
+         if(this.hzcrRoot != null && !this.hzcrRootBound)
+         {
+            this.hzcrRoot.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+            this.hzcrRoot.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
+            this.hzcrRootBound = true;
+         }
          if(stage == null || this.hzcrStageBound) { return; }
          stage.addEventListener(KeyboardEvent.KEY_DOWN, this.hzcrOnKey);
          stage.addEventListener(MouseEvent.MOUSE_WHEEL, this.hzcrOnWheel);
@@ -451,7 +472,13 @@
             stage.removeEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
             stage.removeEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
          }
+         if(this.hzcrRoot != null && this.hzcrRootBound)
+         {
+            this.hzcrRoot.removeEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+            this.hzcrRoot.removeEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
+         }
          this.hzcrStageBound = false;
+         this.hzcrRootBound = false;
          removeEventListener(Event.ADDED_TO_STAGE, this.hzcrOnAdded);
          removeEventListener(Event.REMOVED_FROM_STAGE, this.hzcrOnGone);
          if(this.hzcrRoot && this.hzcrRoot.parent) { this.hzcrRoot.parent.removeChild(this.hzcrRoot); }
@@ -963,7 +990,10 @@
          if(ev == "Cancel") { this.onBack(); return true; }
          // A mouse click can arrive as Accept after search has already released.
          // Opening Assign here swallows the filter or row click that is still in progress.
-         if(ev == "Accept" && this.hzcrPtrDown) { return true; }
+         // A mouse click on ShipCrewMenu also arrives as Accept. Opening Assign here
+         // swallows the pill or row CLICK. Keyboard Accept still opens Assign.
+         if(ev == "Accept" && (this.hzcrPtrDown || this.hzcrMouseActed)) { return true; }
+         if(ev == "Accept" && this.hzcrPressName.length > 0) { return true; }
          if(ev == "Accept") { this.hzcrAssign(true); return true; }
          if(ev == "XButton") { this.hzcrAssign(false); return true; }
          if(ev == "R3") { this.hzcrPickSort((this.hzcrSort + 1) % 3); return true; }
@@ -1114,10 +1144,14 @@
       private function hzcrHitControl(e:MouseEvent) : String
       {
          if(e == null) { return ""; }
-         var named:String = this.hzcrControlName(e.target);
-         if(named.length > 0) { return named; }
-         try { return this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY); }
-         catch(walkErr:Error) { return ""; }
+         // 755bb38 resolved the control from stage bounds and filter clicks logged.
+         // 804577c trusted the Scaleform event target first, and those notes stopped.
+         // The sealed target name stays as the fallback when the walk misses.
+         var walked:String = "";
+         try { walked = this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY); }
+         catch(walkErr:Error) { walked = ""; }
+         if(walked.length > 0) { return walked; }
+         return this.hzcrControlName(e.target);
       }
 
       // Purpose: a scrollRect clips drawing, but Scaleform hitTestPoint can still succeed
@@ -1310,8 +1344,24 @@
          // releases typing and the trailing CLICK can be lost.
          var upName:String = this.hzcrHitControl(e);
          if(HZCR_DEBUG) { this.hzcrProf = "hit=up press=" + this.hzcrPressName + " up=" + upName; }
+         // Root and stage can both deliver mouse up. The first release owns the press.
+         if(this.hzcrMouseActed && this.hzcrPressName.length == 0)
+         {
+            this.hzcrPtrDown = false;
+            return;
+         }
          if(!this.hzcrPressSearch)
          {
+            // Mission Log activates a normal control on CLICK. ShipCrewMenu did not
+            // deliver that CLICK in 804577c or 1b3747b. 755bb38 activated on mouse up
+            // and the filter notes appeared. The trailing CLICK is ignored.
+            if(this.hzcrPressName.length > 0 && this.hzcrPressName != "hzcrSearchBox" && !this.hzcrMouseActed)
+            {
+               if(upName == this.hzcrPressName || upName.length == 0 || this.hzcrPressStillHit(e))
+               {
+                  this.hzcrActivatePress(this.hzcrPressName);
+               }
+            }
             this.hzcrPressName = "";
             this.hzcrPtrDown = false;
             var dirtyIdle:int = this.hzcrDirty;
@@ -2743,17 +2793,10 @@
          water.mouseChildren = false;
          this.hzcrOrbit(water, Number(g.leftW), Number(g.listH));
          left.addChild(water);
-         // Mission Log draws only the visible window and does not use scrollRect.
-         // A mask clips the same viewport. Scaleform scrollRect left later rows
-         // hit-testable and, with nested skill clips, able to show through other rows.
-         var clipMask:Sprite = new Sprite();
-         clipMask.mouseEnabled = false;
-         clipMask.mouseChildren = false;
-         clipMask.graphics.beginFill(0x000000, 1);
-         clipMask.graphics.drawRect(0, 0, Number(g.leftW), Number(g.listH));
-         clipMask.graphics.endFill();
-         this.hzcrListHost.addChild(clipMask);
-         left.mask = clipMask;
+         // The outer card, column headers, background, and scrollbar stay on this
+         // glass. 1b3747b masked the whole card from a shape at list-host 0,0, and
+         // Scaleform clipped the card and hid every allocated row. Rows live in
+         // their own container and are already limited to the visible window.
          var nameW:Number = Number(g.leftW) * 0.22;
          var asgW:Number = Number(g.leftW) * 0.22;
          var colN:Sprite = this.hzcrBtn(left, 16, 6, nameW - 8, 22, 0x101820, 0.2, this.hzcrEdge(), 0.2);
@@ -2784,24 +2827,33 @@
             this.hzcrSealHit(colp);
             colp.addEventListener(MouseEvent.CLICK, this.hzcrClickCollapse);
          }
+         var rows:Sprite = new Sprite();
+         rows.name = "hzcrRowHost";
+         rows.x = 0;
+         rows.y = 32;
+         rows.mouseEnabled = false;
+         rows.mouseChildren = true;
+         left.addChild(rows);
          if(this.hzcrView == null || this.hzcrView.length == 0)
          {
-            this.hzcrText(left, this.hzcrT("noCrew", "No crew match this filter."), 16, 40, Number(g.leftW) - 32, 14, this.hzcrMute, false);
+            this.hzcrText(rows, this.hzcrT("noCrew", "No crew match this filter."), 16, 8, Number(g.leftW) - 48, 14, this.hzcrMute, false);
+            this.hzcrDrawBar(left, Number(g.leftW), Number(g.listH));
             return;
          }
          var rowH:Number = 58;
          this.hzcrRowsVis = int((Number(g.listH) - 36) / rowH);
          if(this.hzcrRowsVis < 4) { this.hzcrRowsVis = 4; }
-         var y:Number = 32;
+         var y:Number = 0;
          var i:int = this.hzcrScroll;
          var drawn:int = 0;
          var faults:int = 0;
          var dbgRows:String = "";
          var selInk:uint = this.hzcrTextCol;
-         while(i < this.hzcrView.length && drawn < this.hzcrRowsVis && y + rowH < Number(g.listH) - 8)
+         var rowW:Number = Number(g.leftW) - 40;
+         while(i < this.hzcrView.length && drawn < this.hzcrRowsVis && y + rowH < Number(g.listH) - 40)
          {
             var row:Object = this.hzcrView[i];
-            var kidsBefore:int = left.numChildren;
+            var kidsBefore:int = rows.numChildren;
             var step:Number = row != null && row.kind == "h" ? 32 : rowH;
             // One bad skill clip must not stop the rows under it. A failed row is
             // removed and Y still advances, otherwise the next crew is painted on
@@ -2810,13 +2862,13 @@
             {
             if(row.kind == "h")
             {
-               var head:Sprite = this.hzcrBtn(left, 12, y, Number(g.leftW) - 24, 28, this.hzcrPanel, 0.9, this.hzcrEdge(), 0.6);
+               var head:Sprite = this.hzcrBtn(rows, 12, y, rowW - 12, 28, this.hzcrPanel, 0.9, this.hzcrEdge(), 0.6);
                var gkey:String = String(row.key != null ? row.key : row.title);
                var open:Boolean = this.hzcrCollapsed == null || this.hzcrCollapsed[gkey] !== true;
                this.hzcrPlusMinus(head, 6, 5, open, open ? this.hzcrAccent : this.hzcrTextCol);
                var cap:String = String(row.cap != null ? row.cap : "");
-               this.hzcrText(head, String(row.title).toUpperCase(), 30, 5, Number(g.leftW) - 120, 12, this.hzcrTextCol, true);
-               var chip:Sprite = this.hzcrBox(head, Number(g.leftW) - 70, 4, 34, 20, 0x101820, 0.95, this.hzcrEdge(), 0.7);
+               this.hzcrText(head, String(row.title).toUpperCase(), 30, 5, rowW - 120, 12, this.hzcrTextCol, true);
+               var chip:Sprite = this.hzcrBox(head, rowW - 70, 4, 34, 20, 0x101820, 0.95, this.hzcrEdge(), 0.7);
                this.hzcrText(chip, String(row.count), 4, 2, 28, 11, this.hzcrMute, true);
                if(cap.length > 0) { this.hzcrText(head, cap, Number(g.leftW) - 220, 5, 140, 11, this.hzcrMute, false); }
                head.name = "grp" + gkey;
@@ -2829,7 +2881,7 @@
                var sel:Boolean = i == this.hzcrSel;
                var alt:Boolean = (drawn % 2) == 1;
                var fill:uint = sel ? this.hzcrSelectFill() : (alt ? this.hzcrLift(this.hzcrCard) : this.hzcrCard);
-               var card:Sprite = this.hzcrBtn(left, 12, y, Number(g.leftW) - 24, rowH - 6, fill, sel ? 0.96 : this.hzcrCardA, this.hzcrEdge(), sel ? 0.7 : 0.45);
+               var card:Sprite = this.hzcrBtn(rows, 12, y, rowW - 12, rowH - 6, fill, sel ? 0.96 : this.hzcrCardA, this.hzcrEdge(), sel ? 0.7 : 0.45);
                if(sel)
                {
                   card.graphics.beginFill(this.hzcrAccent, 1);
@@ -2860,11 +2912,11 @@
                   var skillN:int = 0;
                   var scan:int = 0;
                   while(scan < c.aSkills.length) { if(this.hzcrSkillOk(c.aSkills[scan])) { skillN++; } scan++; }
-                  var skillRoom:Number = Number(g.leftW) - sx - 28;
+                  var skillRoom:Number = rowW - sx - 16;
                   var skillW:Number = skillN > 0 ? skillRoom / skillN : 160;
                   if(skillW < 156) { skillW = 156; }
                   if(skillW > 240) { skillW = 240; }
-                  while(s < c.aSkills.length && sx + 48 < Number(g.leftW) - 20)
+                  while(s < c.aSkills.length && sx + 48 < rowW - 8)
                   {
                      var sk:Object = c.aSkills[s];
                      if(!this.hzcrSkillOk(sk)) { s++; continue; }
@@ -2885,16 +2937,22 @@
             }
             catch(rowErr:Error)
             {
-               while(left.numChildren > kidsBefore) { left.removeChildAt(left.numChildren - 1); }
+               while(rows.numChildren > kidsBefore) { rows.removeChildAt(rows.numChildren - 1); }
                faults++;
+               if(HZCR_DEBUG)
+               {
+                  var faultWho:String = row != null && row.c != null && row.c.sName != null ? String(row.c.sName) : "";
+                  var faultId:String = row != null && row.c != null && row.c.uHandle != null ? String(row.c.uHandle) : "";
+                  this.hzcrDbg = "dbg=rowfault i=" + String(i) + " id=" + faultId + " " + faultWho + " " + String(rowErr.message);
+               }
             }
             // Y advances even when the row faulted. Sharing one Y is what stacked
             // later crew text and skill icons under the last readable row.
             if(HZCR_DEBUG && row != null && row.kind != "h")
             {
                var who:String = row.c != null && row.c.sName != null ? String(row.c.sName) : "";
-               var slot:Sprite = left.getChildByName("row" + i) as Sprite;
-               dbgRows += " [" + i + " y=" + int(y) + " h=" + int(rowH) + " vis=" + (slot != null && slot.visible ? "1" : "0") + " a=" + (slot != null ? int(slot.alpha * 100) : 0) + " " + who + "]";
+               var slot:Sprite = rows.getChildByName("row" + i) as Sprite;
+               dbgRows += " [" + i + " y=" + int(y + 32) + " h=" + int(rowH) + " vis=" + (slot != null && slot.visible ? "1" : "0") + " a=" + (slot != null ? int(slot.alpha * 100) : 0) + " " + who + "]";
             }
             y += step;
             if(row == null || row.kind != "h") { drawn++; }
@@ -2904,8 +2962,34 @@
          {
             var selNow:Object = this.hzcrSelected();
             var selName:String = selNow != null && selNow.sName != null ? String(selNow.sName) : "";
-            this.hzcrProf = "dbg=native=" + String(this.hzcrCrew != null ? this.hzcrCrew.length : 0) + " filtered=" + String(this.hzcrView != null ? this.hzcrView.length : 0) + " alloc=" + String(drawn) + " vis=" + String(drawn) + " faults=" + String(faults) + " sel=" + String(this.hzcrSel) + " " + selName + dbgRows;
+            this.hzcrDbg = "dbg=native=" + String(this.hzcrCrew != null ? this.hzcrCrew.length : 0) + " filtered=" + String(this.hzcrView != null ? this.hzcrView.length : 0) + " alloc=" + String(drawn) + " vis=" + String(drawn) + " faults=" + String(faults) + " sel=" + String(this.hzcrSel) + " " + selName + dbgRows;
          }
+         this.hzcrDrawBar(left, Number(g.leftW), Number(g.listH));
+      }
+
+      // Purpose: scrollbar sits on the outer card, outside the row container.
+      // Wheel input already moves the visible window. The thumb only shows position.
+      private function hzcrDrawBar(left:Sprite, leftW:Number, listH:Number) : void
+      {
+         if(left == null || this.hzcrView == null || this.hzcrView.length <= this.hzcrRowsVis) { return; }
+         var track:Sprite = new Sprite();
+         track.name = "hzcrScrollTrack";
+         track.mouseEnabled = false;
+         track.mouseChildren = false;
+         track.graphics.beginFill(0x101820, 0.85);
+         track.graphics.drawRoundRect(0, 0, 10, listH - 48, 4, 4);
+         track.graphics.endFill();
+         track.x = leftW - 22;
+         track.y = 36;
+         var span:Number = listH - 48;
+         var thumbH:Number = Math.max(28, span * this.hzcrRowsVis / this.hzcrView.length);
+         var maxS:int = this.hzcrView.length - this.hzcrRowsVis;
+         var travel:Number = span - thumbH;
+         var thumbY:Number = maxS > 0 ? travel * this.hzcrScroll / maxS : 0;
+         track.graphics.beginFill(this.hzcrAccent, 0.9);
+         track.graphics.drawRoundRect(1, thumbY, 8, thumbH, 4, 4);
+         track.graphics.endFill();
+         left.addChild(track);
       }
 
       private function hzcrPaintDetail() : void

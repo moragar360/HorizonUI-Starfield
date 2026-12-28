@@ -3739,7 +3739,13 @@ namespace HZ
 		}
 		auto ui = RE::UI::GetSingleton();
 		auto menu = ui ? ui->GetMenu("ShipCrewMenu") : nullptr;
-		if (!menu || !menu->menuObj.IsObject() || !menu->menuObj.HasMember("hzcrSearchKey")) return;
+		if (!menu || !menu->menuObj.IsObject() || !menu->menuObj.HasMember("hzcrSearchKey")) {
+			if (!keys.empty())
+				REX::WARN("crew: search keys dropped {}", keys.size());
+			return;
+		}
+		if (!keys.empty())
+			REX::INFO("crew: search keys {}", keys.size());
 		for (auto& k : keys) {
 			GValue arg(k.c_str());
 			try { menu->menuObj.Invoke("hzcrSearchKey", nullptr, &arg, 1); } catch (...) {}
