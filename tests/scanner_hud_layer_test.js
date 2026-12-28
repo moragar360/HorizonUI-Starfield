@@ -49,6 +49,9 @@ expect(!/this\.hzsDrawMarks\(\)/.test(body(DRAW, "hzsTick")) && /this\.hzsP\.Mar
 expect(/public function hzsHostDiag\(/.test(HOST) && /scanner: motion close/.test(DLL), "scanner close writes one motion diagnostic line");
 expect(/public function hzsHostSetMarks\(/.test(HOST) && /hzsHostMarksOn/.test(body(HOST, "hzsHostDrawMarks")), "the scanner movie draws POI markers only when the HUD marker setting is on");
 expect(/public function hzsWorldMarksOn\(/.test(DRAW) && /hzsWorldMarksOn/.test(DLL) && /hzsHostSetMarks/.test(DLL), "the DLL copies the HUD marker setting to the scanner movie");
+expect(/public function hzsWorldMarkStyle\(/.test(DRAW) && /hzsWorldMarkStyle/.test(DLL) && /public function hzsHostSetStyle\(/.test(HOST) && /hzsHostSetStyle/.test(DLL), "the DLL copies the HUD marker accent, face, and units to the scanner movie");
+expect(/embedFonts = true/.test(body(HOST, "hzsHostMkPaint")) && /hzsHostAcc/.test(body(HOST, "hzsHostMkPaint")) && /60 \* i \+ 30/.test(body(HOST, "hzsHostMkPaint")), "marker paint embeds the scanner face and draws the 0.43.4 hex");
+expect(/hzsHostMkText/.test(body(HOST, "hzsHostDrawMarks")) && !/graphics\.clear/.test(body(HOST, "hzsHostMkText")), "a distance-only change updates the existing text field and does not redraw the icon");
 expect(/needDiag/.test(DLL) && /ScanHostDiagCache/.test(DLL), "the host close snapshot is cached without a per-frame diagnostic Invoke");
 expect(!/hzsHostMarkSig/.test(HOST) && !/fScreenXPct/.test(body(HOST, "hzsHostTick")), "marker screen points do not bump the content revision");
 expect(/this\.hzsHostHoldSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "holder transform and button labels bump the host revision only when they change");

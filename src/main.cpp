@@ -2098,6 +2098,8 @@ namespace HZ
 	std::atomic<bool> g_scanMotCloseLogged{false};
 	std::atomic<int> g_scanMarksOn{1};
 	std::atomic<int> g_scanMarksSent{-1};
+	std::string g_scanMarkStyle;
+	std::string g_scanMarkStyleSent;
 	std::string g_scanHostDiag;
 
 	// Purpose: read hzsHostRev from a Scaleform Invoke result.
@@ -2160,6 +2162,7 @@ namespace HZ
 		g_scanHostDistHave.store(false, std::memory_order_release);
 		g_scanHostDistNeedPush.store(false, std::memory_order_release);
 		g_scanMarksSent.store(-1, std::memory_order_release);
+		g_scanMarkStyleSent.clear();
 		// Keep the last host diag. Movie clear can run before the close line.
 	}
 
@@ -2195,6 +2198,7 @@ namespace HZ
 		{
 			std::lock_guard<std::mutex> lock(g_scanHostMu);
 			g_scanHostDiag.clear();
+			g_scanMarkStyleSent.clear();
 		}
 		g_scanPackLogged.store(false, std::memory_order_release);
 		g_scanPackHave.store(false, std::memory_order_release);
@@ -2255,6 +2259,20 @@ namespace HZ
 			GValue arg(marksOn != 0);
 			if (menu->menuObj.Invoke("hzsHostSetMarks", nullptr, &arg, 1))
 				g_scanMarksSent.store(marksOn, std::memory_order_release);
+		}
+		std::string style;
+		std::string styleSent;
+		{
+			std::lock_guard<std::mutex> lock(g_scanHostMu);
+			style = g_scanMarkStyle;
+			styleSent = g_scanMarkStyleSent;
+		}
+		if (!style.empty() && style != styleSent && menu->menuObj.HasMember("hzsHostSetStyle")) {
+			GValue arg(style.c_str());
+			if (menu->menuObj.Invoke("hzsHostSetStyle", nullptr, &arg, 1)) {
+				std::lock_guard<std::mutex> lock(g_scanHostMu);
+				g_scanMarkStyleSent = style;
+			}
 		}
 		if (!menu->menuObj.HasMember("hzsHostPack")) return;
 		GValue rev;
@@ -6626,6 +6644,13 @@ namespace HZ
 					GValue on;
 					if (hud->menuObj.Invoke("hzsWorldMarksOn", &on, nullptr, 0) && on.IsBoolean())
 						g_scanMarksOn.store(on.GetBoolean() ? 1 : 0, std::memory_order_release);
+					if (hud->menuObj.HasMember("hzsWorldMarkStyle")) {
+						GValue style;
+						if (hud->menuObj.Invoke("hzsWorldMarkStyle", &style, nullptr, 0) && style.IsString() && style.GetString()) {
+							std::lock_guard<std::mutex> lock(g_scanHostMu);
+							g_scanMarkStyle = style.GetString();
+						}
+					}
 				}
 			}
 		} catch (...) {}

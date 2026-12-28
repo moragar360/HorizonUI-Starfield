@@ -36255,6 +36255,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { return this.hzsOn("ScanShowWorldTags") && this.hzsOn("ScanWorldMarkers"); }
          catch(eMk:Error) { return true; }
       }
+      // Purpose: accent, scanner face, and distance units for MonocleMenu markers.
+      // The HUD already probed the face and loaded the units. No file read.
+      // Inputs: ScanAccent, the scanner face, hzUM, hzUKm, and ScanUnits.
+      // Outputs: "accent\tface\tm\tkm\tunits". Author: Moragar. Last modified: 2026-12-27.
+      public function hzsWorldMarkStyle() : String
+      {
+         var face:String = "$MAIN_Font";
+         var um:String = "m";
+         var uk:String = "km";
+         var units:int = 0;
+         try { face = this.hzsFace("sb"); } catch(eF:Error) { face = "$MAIN_Font"; }
+         try { if(this.hzUM != null && String(this.hzUM).length > 0) { um = String(this.hzUM); } } catch(eM:Error) { }
+         try { if(this.hzUKm != null && String(this.hzUKm).length > 0) { uk = String(this.hzUKm); } } catch(eK:Error) { }
+         try { units = int(this.hzsC.ScanUnits); } catch(eU:Error) { units = 0; }
+         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units);
+      }
       // Purpose: apply one scanner-movie bridge pack. Compass and environment stay live on this HUD movie.
       // Monocle card lines are applied only when that line changed. Marker percents stay on
       // MonocleMenu. Whole-meter scan distance arrives on hzHudScanDist, so a walk does not dirty the scanner.
@@ -40083,6 +40099,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
 
 
 

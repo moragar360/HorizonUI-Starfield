@@ -17,12 +17,12 @@ const root = path.join(__dirname, "..");
 const FFDEC = process.env.FFDEC || "C:\\HorizonUI\\tools\\ffdec_26.3.0\\ffdec-cli.exe";
 
 const MOVIES = [
-	{ file: "hudmenu.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanDist", "function hzsHudNeedsPack", "function hzsWorldMarksOn"] },
-	{ file: "hudmenu_lrg.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanDist", "function hzsHudNeedsPack", "function hzsWorldMarksOn"] },
+	{ file: "hudmenu.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanDist", "function hzsHudNeedsPack", "function hzsWorldMarksOn", "function hzsWorldMarkStyle"] },
+	{ file: "hudmenu_lrg.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanDist", "function hzsHudNeedsPack", "function hzsWorldMarksOn", "function hzsWorldMarkStyle"] },
 	{ file: "favoritesmenu.swf", className: "FavoritesMenu", need: [] },
 	{ file: "favoritesmenu_lrg.swf", className: "FavoritesMenu", need: [] },
-	{ file: "monoclemenu.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostDist", "function hzsHostDistRev", "function hzsHostDrawMarks", "function hzsHostDiag", "function hzsHostSetMarks", "hzsHostMarksI"] },
-	{ file: "monoclemenu_lrg.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostDist", "function hzsHostDistRev", "function hzsHostDrawMarks", "function hzsHostDiag", "function hzsHostSetMarks", "hzsHostMarksI"] },
+	{ file: "monoclemenu.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostDist", "function hzsHostDistRev", "function hzsHostDrawMarks", "function hzsHostDiag", "function hzsHostSetMarks", "function hzsHostSetStyle", "hzsHostMarksI", "embedFonts"] },
+	{ file: "monoclemenu_lrg.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostDist", "function hzsHostDistRev", "function hzsHostDrawMarks", "function hzsHostDiag", "function hzsHostSetMarks", "function hzsHostSetStyle", "hzsHostMarksI", "embedFonts"] },
 	{ file: "hudmessagesmenu.gfx", className: "HUDMessagesMenu", need: [] },
 	{ file: "hudmessagesmenu_lrg.gfx", className: "HUDMessagesMenu", need: [] },
 	{ file: "dialoguemenu.swf", className: "DialogueMenu", need: [] },

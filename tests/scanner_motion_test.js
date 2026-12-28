@@ -38,14 +38,14 @@ expect(!/iScanDistance/.test(R.fnText(HOST, "hzsHostFdSigOf").body) && !/fScreen
 expect(/hzsHostMarksI/.test(HOST) && /c !== this\.hzsHostMkI/.test(R.fnText(HOST, "hzsHideVanilla").body), "marker layers are named and skipped by the unnamed-clip hide");
 
 class Sprite {
-	constructor() { this.x = 0; this.y = 0; this.visible = true; this.alpha = 1; this.name = null; this.kids = []; this.parent = null; this.writes = 0; this.graphics = { ops: [], clears: 0, clear() { this.ops = []; this.clears++; }, lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() {}, drawCircle() {}, drawRoundRect() {}, drawRect() {} }; this.mouseEnabled = true; this.mouseChildren = true; this.scaleX = 1; this.scaleY = 1; }
+	constructor() { this.x = 0; this.y = 0; this.visible = true; this.alpha = 1; this.name = null; this.kids = []; this.parent = null; this.writes = 0; this.graphics = { ops: [], clears: 0, clear() { this.ops = []; this.clears++; }, lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() { this.ops.push(["lt"]); }, drawCircle() {}, drawRoundRect() {}, drawRect() {} }; this.mouseEnabled = true; this.mouseChildren = true; this.scaleX = 1; this.scaleY = 1; }
 	get numChildren() { return this.kids.length; }
 	addChild(c) { this.kids.push(c); c.parent = this; return c; }
 	getChildAt(i) { return this.kids[i]; }
 	removeChildAt(i) { return this.kids.splice(i, 1)[0]; }
 }
-function TextField() { this.width = 24; this.text = ""; this.mouseEnabled = true; this.selectable = true; }
-function TextFormat() {}
+function TextField() { this.width = 24; this.text = ""; this.mouseEnabled = true; this.selectable = true; this.embedFonts = false; }
+function TextFormat(font, size, color) { this.font = font; this.size = size; this.color = color; }
 const TextFieldAutoSize = { CENTER: "center" };
 function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 
@@ -101,7 +101,17 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	expect(hud.hzsDirty === false, "distance apply leaves hzsDirty false");
 	expect(Number(hud.hzsFD.iScanDistance) === 21, "distance apply updates RANGE");
 
-	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHideVanilla"]) bindKeepNew(host, HOST, n);
+	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
+	host.hzsHostGameFont = function () { return "$MAIN_Font"; };
+	host.Math = Math;
+	host.MapMarkerUtils = { LMS_UNKNOWN: 0, MARKER_VEHICLE: 9, MARKER_TYPE_SHIP: 8 };
+	host.hzsHostAcc = 0x3FD0E0;
+	host.hzsHostFace = null;
+	host.hzsHostUnitM = "m";
+	host.hzsHostUnitKm = "km";
+	host.hzsHostUnits = 0;
+	host.hzsHostMkD = [];
+	host.hzsHostMkShown = 0;
 	host.Sprite = Sprite;
 	host.Point = Point;
 	host.TextField = TextField;
@@ -153,6 +163,17 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	expect(host.hzsHostMkI.getChildAt(0) === hostSlot, "a move-only frame reuses the existing marker sprite");
 	expect(host.hzsHostRebuildN === rebuilds0 && hostSlot.graphics.clears === clears0, "a move-only frame does not rebuild marker graphics or text");
 	expect(host.hzsHostMoveN === moves0 + 1, "a camera turn counts one marker move");
+	const tf = host.hzsHostMkT.getChildAt(0).getChildAt(0);
+	expect(tf.embedFonts === true && tf.defaultTextFormat.font === "$MAIN_Font", "marker distance text embeds the scanner face");
+	expect(String(tf.text) === "42 m", "marker distance text uses the 0.43.4 meter form");
+	expect(hostSlot.graphics.ops.some((op) => op[0] === "lt"), "a normal POI marker draws the 0.43.4 hex");
+	live.aScannableMarkers[0].uRangeM = 43;
+	host.hzsHostDrawMarks();
+	expect(String(tf.text) === "43 m" && host.hzsHostMkT.getChildAt(0).getChildAt(0) === tf, "a whole-meter change updates the existing distance field");
+	expect(host.hzsHostRebuildN === rebuilds0 && hostSlot.graphics.clears === clears0, "a whole-meter change does not rebuild marker graphics");
+	host.isMenuClosing = true;
+	host.hzsHostDrawMarks();
+	expect(host.hzsHostMkI.visible === false && host.hzsHostDiag().split(",")[5] === "1", "the close snapshot still reports that markers were shown during the scan");
 
 	const rng = "RANGE " + String(hud.hzsFD.iScanDistance).toUpperCase();
 	expect(rng.indexOf("21") >= 0, "RANGE reads the distance");

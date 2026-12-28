@@ -11,8 +11,9 @@
       // screen percents and scan distance do not bump the content revision. The
       // existing frame tick reads the live MonocleMenuFreqData payload and moves the
       // existing POI marker sprites. Marker layers are named so the unnamed-clip hide
-      // cannot set their alpha to 0. A still camera writes no sprite fields. No panels,
-      // no settings file read, no font probe.
+      // cannot set their alpha to 0. A still camera writes no sprite fields. Marker
+      // text uses the HUD face with embedFonts, matching 0.43.4. A meter change updates
+      // the existing distance field only. No panels, no settings file read, no font probe.
       // Author: Moragar. Last modified: 2026-12-27.
       private static const HZS_VERSION:String = "0.44.4.0";
       private static const HZS_LRG:Boolean = __HZS_LRG__;
@@ -44,10 +45,17 @@
       private var hzsHostMkI:Sprite = null;
       private var hzsHostMkT:Sprite = null;
       private var hzsHostMkK:Array = [];
+      private var hzsHostMkD:Array = [];
       private var hzsHostMkX:Array = [];
       private var hzsHostMkY:Array = [];
       private var hzsHostMkV:Array = [];
       private var hzsHostMarksOn:Boolean = true;
+      private var hzsHostAcc:uint = 0x3FD0E0;
+      private var hzsHostFace:String = null;
+      private var hzsHostUnitM:String = "m";
+      private var hzsHostUnitKm:String = "km";
+      private var hzsHostUnits:int = 0;
+      private var hzsHostMkShown:int = 0;
       private var hzsHostTickN:int = 0;
       private var hzsHostMoveN:int = 0;
       private var hzsHostRebuildN:int = 0;
@@ -120,8 +128,10 @@
       // Outputs: "ticks,moves,rebuilds,xMin,xMax,rootVis,rootAlpha". Author: Moragar. Last modified: 2026-12-27.
       public function hzsHostDiag() : String
       {
-         var vis:int = this.hzsHostMkI != null && this.hzsHostMkI.visible ? 1 : 0;
+         // Close hides the layers. Report whether markers were shown during the scan.
+         var vis:int = this.hzsHostMkShown;
          var alp:int = this.hzsHostMkI != null ? int(this.hzsHostMkI.alpha * 100) : -1;
+         if(vis == 1 && alp < 0) { alp = 100; }
          return String(this.hzsHostTickN) + "," + String(this.hzsHostMoveN) + "," + String(this.hzsHostRebuildN) + "," + String(this.hzsHostXMin) + "," + String(this.hzsHostXMax) + "," + String(vis) + "," + String(alp);
       }
       // Purpose: POI MARKERS and WORLD TAGS live on the HUD. The DLL copies that flag here
@@ -131,6 +141,29 @@
       public function hzsHostSetMarks(on:Boolean) : void
       {
          this.hzsHostMarksOn = on === true;
+      }
+      // Purpose: take the HUD accent, probed scanner face, and distance units.
+      // The scanner movie does not read settings or probe fonts. The DLL copies this
+      // once from HUD AdvanceFrame, then only again when the style string changes.
+      // Inputs: "accent\tface\tm\tkm\tunits". Outputs: marker style for the next icon paint.
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostSetStyle(s:String) : void
+      {
+         if(s == null || s.length == 0) { return; }
+         var p:Array = String(s).split("\t");
+         if(p.length < 5) { return; }
+         var acc:uint = uint(p[0]);
+         var face:String = String(p[1]);
+         var um:String = String(p[2]);
+         var uk:String = String(p[3]);
+         var units:int = int(p[4]);
+         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits) { return; }
+         this.hzsHostAcc = acc;
+         this.hzsHostFace = face.length > 0 ? face : null;
+         this.hzsHostUnitM = um.length > 0 ? um : "m";
+         this.hzsHostUnitKm = uk.length > 0 ? uk : "km";
+         this.hzsHostUnits = units;
+         this.hzsHostMkK = [];
       }
       // Purpose: keep the latest Monocle payload and bump only when card content changed.
       // Heading, marker screen percents, and scan distance never bump on their own.
@@ -342,6 +375,7 @@
             addChild(this.hzsHostMkI);
             addChild(this.hzsHostMkT);
             this.hzsHostMkK = [];
+            this.hzsHostMkD = [];
             this.hzsHostMkX = [];
             this.hzsHostMkY = [];
             this.hzsHostMkV = [];
@@ -350,6 +384,7 @@
          if(!this.hzsHostMkT.visible) { this.hzsHostMkT.visible = true; }
          if(this.hzsHostMkI.alpha != 1) { this.hzsHostMkI.alpha = 1; }
          if(this.hzsHostMkT.alpha != 1) { this.hzsHostMkT.alpha = 1; }
+         this.hzsHostMkShown = 1;
          var hold:DisplayObject = null;
          try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(eH:Error) { hold = null; }
          if(this.hzsHostPt == null) { this.hzsHostPt = new Point(); }
@@ -372,15 +407,22 @@
                if(this.hzsHostXMin < 0 || px < this.hzsHostXMin) { this.hzsHostXMin = px; }
                if(px > this.hzsHostXMax) { this.hzsHostXMax = px; }
                var seen:int = o.bIsDiscovered === true ? 1 : 0;
-               var dist:String = String(int(Number(o.uRangeM))) + "M";
-               var key:String = String(seen) + "|" + dist;
+               var dist:String = this.hzsHostDistText(Number(o.uRangeM));
+               var kind:String = this.hzsHostMkKind(o);
+               var key:String = String(seen) + "|" + kind + "|" + String(this.hzsHostAcc) + "|" + this.hzsHostFaceOf();
                var si:Sprite = this.hzsHostMkSlot(this.hzsHostMkI,i);
                var sx:Sprite = this.hzsHostMkSlot(this.hzsHostMkT,i);
                if(this.hzsHostMkK[i] !== key)
                {
                   this.hzsHostMkK[i] = key;
-                  this.hzsHostMkPaint(si,sx,seen,dist);
+                  this.hzsHostMkPaint(si,sx,seen,kind,dist);
+                  this.hzsHostMkD[i] = dist;
                   this.hzsHostRebuildN++;
+               }
+               else if(this.hzsHostMkD[i] !== dist)
+               {
+                  this.hzsHostMkText(sx,dist);
+                  this.hzsHostMkD[i] = dist;
                }
                if(this.hzsHostMkX[i] !== px || this.hzsHostMkY[i] !== py)
                {
@@ -418,35 +460,99 @@
          layer.addChild(s);
          return s;
       }
-      // Purpose: paint one marker slot. Called only when that slot's key changed.
-      // Inputs: icon sprite, text sprite, discovered flag, range text. Outputs: slot graphics and one text field.
-      // Author: Moragar. Last modified: 2026-12-27.
-      private function hzsHostMkPaint(si:Sprite, sx:Sprite, seen:int, dist:String) : void
+      // Purpose: 0.43.4 distance text. Under 1000 m, or when ScanUnits is meters, use whole meters.
+      // Inputs: range in meters. Outputs: "91 m" or the kilometer form. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostDistText(m:Number) : String
       {
-         var c:uint = seen == 1 ? 0x3FD0E0 : 0xD7E3E8;
+         if(isNaN(m) || m < 0) { return ""; }
+         if(this.hzsHostUnits == 1 || m < 1000) { return String(int(Math.round(m))) + " " + this.hzsHostUnitM; }
+         return (Math.round(m / 100) / 10).toFixed(1) + " " + this.hzsHostUnitKm;
+      }
+      // Purpose: 0.43.4 world-marker icon. Ships and vehicles keep their outline. Every other POI is a hex.
+      // Inputs: one aScannableMarkers row. Outputs: "ship", "vehicle", or "hex".
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMkKind(o:Object) : String
+      {
+         try
+         {
+            if(uint(o.uLocationMarkerState) == MapMarkerUtils.LMS_UNKNOWN) { return "hex"; }
+            if(o.uType != undefined && uint(o.uType) == MapMarkerUtils.MARKER_VEHICLE) { return "vehicle"; }
+            if(uint(o.uCategory) == MapMarkerUtils.MARKER_TYPE_SHIP) { return "ship"; }
+         }
+         catch(eK:Error) { }
+         return "hex";
+      }
+      private function hzsHostFaceOf() : String
+      {
+         if(this.hzsHostFace != null && this.hzsHostFace.length > 0) { return this.hzsHostFace; }
+         return this.hzsHostGameFont();
+      }
+      // Purpose: paint one marker slot. Called only when discovered state, icon, accent, or face changed.
+      // Inputs: icon sprite, text sprite, discovered flag, icon kind, range text.
+      // Outputs: 0.43.4 icon graphics and one reused text field. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMkPaint(si:Sprite, sx:Sprite, seen:int, kind:String, dist:String) : void
+      {
+         var c:uint = seen == 1 ? this.hzsHostAcc : 0x96A6AE;
          var g:* = si.graphics;
+         var k:Number = 1.15;
          g.clear();
-         g.lineStyle(1.5,c,1);
-         g.moveTo(0,-8);
-         g.lineTo(7,0);
-         g.lineTo(0,8);
-         g.lineTo(-7,0);
-         g.lineTo(0,-8);
-         g.lineStyle();
-         g.beginFill(c,1);
-         g.drawCircle(0,0,2.5);
-         g.endFill();
-         while(sx.numChildren > 0) { sx.removeChildAt(0); }
-         var tf:TextField = new TextField();
-         tf.mouseEnabled = false;
-         tf.selectable = false;
-         tf.autoSize = TextFieldAutoSize.CENTER;
-         var fmt:TextFormat = new TextFormat("$MAIN_Font",13,c);
+         if(kind == "ship")
+         {
+            var q:Number = 1.3 * k;
+            g.beginFill(c,1);
+            g.moveTo(0,-6 * q); g.lineTo(2 * q,-1.6 * q); g.lineTo(6 * q,1.4 * q); g.lineTo(6 * q,3 * q); g.lineTo(1.6 * q,2.2 * q); g.lineTo(1.2 * q,5 * q);
+            g.lineTo(-1.2 * q,5 * q); g.lineTo(-1.6 * q,2.2 * q); g.lineTo(-6 * q,3 * q); g.lineTo(-6 * q,1.4 * q); g.lineTo(-2 * q,-1.6 * q); g.lineTo(0,-6 * q);
+            g.endFill();
+         }
+         else if(kind == "vehicle")
+         {
+            g.beginFill(c,1); g.drawRoundRect(-8 * k,-2 * k,16 * k,6 * k,3 * k,3 * k); g.drawRoundRect(-3 * k,-6 * k,8 * k,5 * k,2 * k,2 * k); g.endFill();
+            g.beginFill(c,1); g.drawCircle(-5 * k,5 * k,2.6 * k); g.drawCircle(5 * k,5 * k,2.6 * k); g.endFill();
+         }
+         else
+         {
+            var i:int = 0;
+            g.lineStyle(1.4,c,1,true);
+            while(i <= 6)
+            {
+               var an:Number = (60 * i + 30) * Math.PI / 180;
+               var hx:Number = 7 * k * Math.cos(an);
+               var hy:Number = 7 * k * Math.sin(an);
+               if(i == 0) { g.moveTo(hx,hy); } else { g.lineTo(hx,hy); }
+               i++;
+            }
+            g.lineStyle();
+            g.beginFill(c,1);
+            g.drawCircle(0,0,2.5);
+            g.endFill();
+         }
+         var tf:TextField = sx.numChildren > 0 ? sx.getChildAt(0) as TextField : null;
+         if(tf == null)
+         {
+            tf = new TextField();
+            tf.mouseEnabled = false;
+            tf.selectable = false;
+            tf.embedFonts = true;
+            tf.autoSize = TextFieldAutoSize.CENTER;
+            sx.addChild(tf);
+         }
+         var fmt:TextFormat = new TextFormat(this.hzsHostFaceOf(),13,c);
+         tf.embedFonts = true;
          tf.defaultTextFormat = fmt;
          tf.text = dist;
          tf.x = -Math.round(tf.width / 2);
          tf.y = 12;
-         sx.addChild(tf);
+      }
+      // Purpose: a whole-meter change updates the existing distance field only.
+      // Inputs: text sprite and the new distance text. Outputs: tf.text and centered x. No graphics clear.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMkText(sx:Sprite, dist:String) : void
+      {
+         if(sx == null || sx.numChildren == 0) { return; }
+         var tf:TextField = sx.getChildAt(0) as TextField;
+         if(tf == null || tf.text == dist) { return; }
+         tf.text = dist;
+         tf.x = -Math.round(tf.width / 2);
       }
       private function hzsHideVanilla() : void
       {
