@@ -3286,12 +3286,9 @@ static void CheckV7Pills(const fs::path& root)
 		"the editor's count uses the list's own Find and maker-chip tests");
 	Expect(Has(FunctionBody(browser, "countMatches", "internal"), "if(t == 1) { n++; }"), "the Matches count is confirmed passes only");
 	Expect(Has(FunctionBody(browser, "countUnchecked", "internal"), "HsbPillModel.test(param1,this.rows[i],c) == 2"), "unchecked parts are counted apart from Matches");
-	Expect(Has(FunctionBody(model, "ruleState", "internal static"), "if(noClassFamily(param2)) { return \"pass\"; }") &&
-			Has(FunctionBody(model, "ruleState", "internal static"), "if(have != null && String(have).length == 0) { return \"fail\"; }") &&
-			Has(FunctionBody(model, "noClassFamily", "private static"), "kind == \"Hab\"") &&
-			Has(FunctionBody(model, "noClassFamily", "private static"), "kind == \"Fuel Tank\"") &&
-			Has(FunctionBody(model, "noClassFamily", "private static"), "kind == \"Cargo\""),
-		"a no-class family passes a Class rule, and a checked empty class on a class-bearing part still fails");
+	Expect(Has(FunctionBody(model, "ruleState", "internal static"), "if(have != null && String(have).length == 0) { return \"fail\"; }") &&
+			!Has(model, "noClassFamily"),
+		"a checked empty class fails a Class rule, and a classless family does not pass");
 	Expect(Has(editor, "countUnchecked") && Has(browser, "not checked yet"), "the editor names parts that are not checked yet");
 	Expect(InOrder(FunctionBody(editor, "paint", "internal"), {"var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : \"\");",
 				   "(shownN != (n + uncheckedN) ? \" \\u00B7 \" + shownN + \" with your other filters\" : \"\")"}),
@@ -7182,9 +7179,9 @@ static void CheckPillReach(const fs::path& root)
 
 	// Which pills reach other tabs: the model decides, from the rules and the scope.
 	const std::string names = FunctionBody(model, "names", "internal static");
-	Expect(Has(names, "if((field == \"maker\" || field == \"tag\" || field == \"category\") && values != null && values.length > 0) { named++; }") &&
+	Expect(Has(names, "if((field == \"maker\" || field == \"tag\" || field == \"category\" || field == \"class\") && values != null && values.length > 0) { named++; }") &&
 			   Has(names, "else if(hasBackend(field)) { other++; }") && Has(names, "return named > 0 && (String(param1.match) != \"any\" || other == 0);"),
-		"a pill names parts when a maker, tag or category rule decides it; a limit never does");
+		"a pill names parts when a maker, tag, category or class rule decides it; a stat or value limit never does");
 	const std::string reaches = FunctionBody(model, "reaches", "internal static");
 	Expect(InOrder(reaches, {"if(!names(param1)) { return false; }", "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.length > 1;"}),
 		"only a pill for more than one tab reaches other tabs");

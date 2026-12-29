@@ -3714,15 +3714,12 @@ scenario("the pill's scope and rules decide whether it reaches other tabs", () =
 	w.press("cat");
 	expect(same(w.lines(), ["[From Engines 3]", "Engine A", "Engine B", "Engine C"]) && w.browser.shownRows.length === 0, "a category pill shows that category's parts from a tab that has none of them (" + w.lines().join(" | ") + ")");
 	w.press("cat");
-	// Limits only: such a pill narrows the open tab.
+	// A stat limit narrows the open tab. A Class rule names parts, so ALL TABS reaches.
 	w.add({ id: "lim", name: "Strong", rules: [{ field: "stat:thrust", op: "atLeast", value: 40 }] });
-	w.add({ id: "cls", name: "Class A", rules: [{ field: "class", op: "anyOf", values: ["A"] }] });
 	const scansBefore = w.scans().length;
 	w.press("lim");
-	w.press("cls");
-	expect(w.reach().length === 0 && w.scans().length === scansBefore, "a pill of limits only (a stat, a class) names no part: it narrows the open tab and tests no part of another");
+	expect(w.reach().length === 0 && w.scans().length === scansBefore, "a pill of a stat limit names no part: it narrows the open tab and tests no part of another");
 	w.press("lim");
-	w.press("cls");
 	// Match any: every rule must name parts.
 	w.add({ id: "any", name: "Deimos or favorite", match: "any", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "tag", op: "anyOf", values: ["Favorite"] }] });
 	w.press("any");
@@ -3730,8 +3727,13 @@ scenario("the pill's scope and rules decide whether it reaches other tabs", () =
 	w.press("any");
 	w.add({ id: "loose", name: "Deimos or class A", match: "any", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "class", op: "anyOf", values: ["A"] }] });
 	w.press("loose");
-	expect(w.reach().length === 0, "with match any, a pill a part can pass on a limit alone does not reach: it would list every part not checked yet");
+	expect(same(w.reachNames().slice().sort(), ["Cockpit A", "Engine A", "Engine B", "Engine C"]), "with match any, a Class rule names parts, so Deimos or Class A reaches the other tabs (" + w.reachNames().join(", ") + ")");
+	expect(w.reach().some((r) => String(r.name) === "Engine B" && r.unsure === true), "an engine whose class is not known yet stays listed as not checked yet");
 	w.press("loose");
+	w.add({ id: "statany", name: "Deimos or strong", match: "any", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "stat:thrust", op: "atLeast", value: 40 }] });
+	w.press("statany");
+	expect(w.reach().length === 0, "with match any, a pill a part can pass on a stat limit alone does not reach");
+	w.press("statany");
 	// The model's own answers.
 	const M = w.Model.statics;
 	expect(M.names(deimosPill()) && M.reaches(Object.assign({ tabs: ["*"] }, deimosPill())) && !M.reaches(Object.assign({}, deimosPill(), { tabs: ["Habs"] })) && M.reaches(Object.assign({}, deimosPill(), { tabs: ["Habs", "Engines"] })),
@@ -3855,7 +3857,8 @@ scenario("the pill editor says what the list will show from other tabs", () => {
 	expect(w.browser.countMatches(here0) === 1, "the same draft for this tab alone matches the one part here (" + w.browser.countMatches(here0) + ")");
 	const here = draft({ rules: deimosPill().rules, tabs: ["Habs"] });
 	expect(w.browser.countReach(here, "") === 3 && w.Model.statics.reaches(here) === false, "the same draft for this tab alone is counted as ALL TABS would list it, so the editor can say what ALL TABS adds");
-	expect(w.browser.countReach(draft({ rules: [{ field: "class", op: "anyOf", values: ["A"] }] }), "") === 0, "a draft of limits only adds nothing from other tabs");
+	expect(w.browser.countReach(draft({ rules: [{ field: "stat:thrust", op: "atLeast", value: 40 }] }), "") === 0, "a draft of a stat limit adds nothing from other tabs");
+	expect(w.Model.statics.names(draft({ rules: [{ field: "class", op: "anyOf", values: ["A"] }] })) === true, "a Class rule with a letter names parts");
 	expect(w.browser.countReach(draft({ rules: deimosPill().rules, tabs: ["Engines"] }), "") === 0, "nor does a draft that is not used on this tab");
 	// The other pills that are on count, the pill being edited does not count twice.
 	w.add(favoritePill());
@@ -5189,7 +5192,7 @@ scenario("a Free Add pick leaves Attach to the snap the palette opened on", () =
 	expect(w.offsets().length === 0, "the pick itself sends no category change and no Add");
 });
 
-scenario("Class rules pass a no-class family, keep class-bearing parts strict, and Matches counts confirmed passes only", () => {
+scenario("Class rules match a letter only, classless parts never pass, and Matches counts confirmed passes only", () => {
 	const tabs = [
 		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")] },
 		{ name: "Reactors", parts: [part(1, "R Alpha"), part(2, "R Beta"), part(3, "R Gamma")] },
@@ -5206,10 +5209,10 @@ scenario("Class rules pass a no-class family, keep class-bearing parts strict, a
 	const hab = w.browser.rows.find((r) => String(r.id) === "21");
 	expect(hab && hab.cls === "" && String(hab.partType) === "Hab", "a hab is checked as having no class before any preview (" + (hab && hab.cls) + ", " + (hab && hab.partType) + ")");
 	const classC = { id: "c", name: "Class C", match: "all", inRow: true, columns: null, tabs: ["Habs"], rules: [{ field: "class", op: "anyOf", values: ["C"] }] };
-	expect(w.browser.countMatches(classC) === 2 && w.browser.countUnchecked(classC) === 0, "Class is any of C matches both habs, and none are left unchecked (" + w.browser.countMatches(classC) + ", " + w.browser.countUnchecked(classC) + ")");
-	expect(Model.statics.test(classC, hab, w.browser.ctx()) === 1, "the hab passes the Class rule because its family has no class");
+	expect(w.browser.countMatches(classC) === 0 && w.browser.countUnchecked(classC) === 0, "Class is any of C matches no hab, and none are left unchecked (" + w.browser.countMatches(classC) + ", " + w.browser.countUnchecked(classC) + ")");
+	expect(Model.statics.test(classC, hab, w.browser.ctx()) === 0, "the hab fails the Class rule instead of passing as unknown");
 	const deimosA = { id: "da", name: "Deimos A", match: "all", inRow: true, columns: null, tabs: ["Habs"], rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "class", op: "anyOf", values: ["A"] }] };
-	expect(w.browser.countMatches(deimosA) === 2 && w.browser.countUnchecked(deimosA) === 0, "Maker Deimos and Class A matches both Deimos habs (" + w.browser.countMatches(deimosA) + ", " + w.browser.countUnchecked(deimosA) + ")");
+	expect(w.browser.countMatches(deimosA) === 0 && w.browser.countUnchecked(deimosA) === 0, "Maker Deimos and Class A matches no hab (" + w.browser.countMatches(deimosA) + ", " + w.browser.countUnchecked(deimosA) + ")");
 	w.browser.onAct("cat", String(w.tile(["Reactors"]).id));
 	const reactor = w.browser.rows.find((r) => String(r.id) === "1");
 	expect(reactor && reactor.cls == null, "an unpreviewed reactor with no index letter stays unchecked");
@@ -5227,6 +5230,47 @@ scenario("Class rules pass a no-class family, keep class-bearing parts strict, a
 	expect(w.Browser.statics.uncheckedNote("en", 2) === " + 2 not checked yet", "the English suffix names the unchecked count");
 	expect(w.Browser.statics.uncheckedNote("de", 2).indexOf("noch nicht") >= 0 && w.Browser.statics.uncheckedNote("ja", 1).length > 4, "the suffix is translated");
 	expect(w.Browser.statics.uncheckedNote("en", 0) === "", "no suffix when every part is checked");
+});
+
+scenario("a Class-only pill stays on this tab, and ALL TABS lists matching classed parts of every tab", () => {
+	const tabs = [
+		{ name: "Bays", parts: [part(51, "Bay A"), part(52, "Bay B")] },
+		{ name: "Reactors", parts: [part(1, "R Alpha"), part(2, "R Beta"), part(3, "R Gamma")] },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] },
+	];
+	const makers = {
+		51: "Deimos\tBay\t\t", 52: "Nova Galactic\tBay\t\t",
+		1: "Amun Dunn\tReactor\t\t", 2: "Amun Dunn\tReactor\t\t", 3: "Amun Dunn\tReactor\t\t",
+		31: "Deimos\tEngine\t\t", 32: "Slayton Aerospace\tEngine\t\t",
+	};
+	const w = makeWorld({ tabs, start: 0, store: true, makers, shipped: {} });
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	Object.assign(w.env, { HsbJson: Json.statics, HsbPillModel: Model.statics, HsbBrowser: w.Browser.statics });
+	const pills = Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	w.hub.pills = pills;
+	w.game.show();
+	for (const name of ["Reactors", "Engines", "Bays"]) w.browser.onAct("cat", String(w.tile([name]).id));
+	w.browser.applyIndex("P\t1\tAmun Dunn\t0\tA\nP\t2\tAmun Dunn\t0\tB\nP\t3\tAmun Dunn\t0\tA\nP\t31\tDeimos\t0\tA\nP\t32\tSlayton Aerospace\t0\tC\n");
+	const here = { id: "here", name: "Class A here", match: "all", inRow: true, columns: null, tabs: ["Bays"], rules: [{ field: "class", op: "anyOf", values: ["A"] }] };
+	const all = { id: "all", name: "Class A", match: "all", inRow: true, columns: null, tabs: ["*"], rules: [{ field: "class", op: "anyOf", values: ["A"] }] };
+	pills.pills.push(here);
+	w.browser.onAct("pill", "here");
+	expect(w.browser.shownRows.length === 0 && w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0).length === 0, "Class A on Bays for this tab shows nothing and reads no other tab");
+	expect(w.browser.countMatches(here) === 0 && w.browser.countUnchecked(here) === 0, "this-tab Class A on Bays matches 0 (" + w.browser.countMatches(here) + ")");
+	w.browser.onAct("pill", "here");
+	w.browser.onAct("cat", String(w.tile(["Reactors"]).id));
+	const reactorsHere = Object.assign({}, here, { tabs: ["Reactors"] });
+	expect(w.browser.countMatches(reactorsHere) === 2 && w.browser.countUnchecked(reactorsHere) === 0, "this-tab Class A on Reactors matches the two class A reactors (" + w.browser.countMatches(reactorsHere) + ")");
+	pills.pills.push(all);
+	w.browser.onAct("cat", String(w.tile(["Bays"]).id));
+	w.browser.onAct("pill", "all");
+	const reached = w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0).map((r) => String(r.name)).sort();
+	expect(w.browser.shownRows.length === 0 && reached.join(", ") === "Engine A, R Alpha, R Gamma", "ALL TABS Class A on Bays lists the class A parts of the other tabs (" + reached.join(", ") + ")");
+	expect(w.browser.countMatches(all) === 3 && w.browser.countUnchecked(all) === 0, "the Matches count uses the same pooled parts (" + w.browser.countMatches(all) + ", " + w.browser.countUnchecked(all) + ")");
+	expect(Model.statics.reaches(all) === true && Model.statics.reaches(here) === false, "ALL TABS reaches and this tab does not");
 });
 
 scenario("search follows BY TYPE, BY MAKER and TYPE + MAKER, and a closed search group stays closed", () => {

@@ -15,8 +15,10 @@ package
    // Backend limits: "fitsReactor" and "onMyShip" have no game data, so those rules are always
    //    "not available"; value and card stats are known only for parts already previewed.
    //    Class is known from the index keyword, from a preview, or as a checked empty
-   //    class on a part that has none. A family with no ship class passes any Class
-   //    rule. A null class on a class-bearing part is still unchecked.
+   //    class on a part that has none. A Class rule matches a letter only. A family
+   //    with no ship class fails it. A null class on a class-bearing part is still
+   //    unchecked. A Class rule with a value names parts, so an ALL TABS pill can
+   //    list matching parts of other tabs.
    // Author: Moragar. Last modified: 2026-12-28.
    public class HsbPillModel
    {
@@ -351,14 +353,14 @@ package
       // Purpose: whether a pill names parts, wherever the game lists them, and does
       //    not only narrow the open tab.
       // Inputs: a pill or an editor draft. Outputs: true when a rule on the maker,
-      //    the tag or the category has at least one value and decides the pill: with
-      //    "match all" one such rule is enough (a part must pass it); with "match
-      //    any" every rule with game data must be one, since a part could else pass
-      //    on a limit alone. Those three are known for every part the game has
-      //    listed, so the answer for a part of another tab is never a guess. A pill
-      //    of limits only (class, value, size, a stat, can afford) is not such a
-      //    pill: it narrows the tab it is used on.
-      // Dependencies: hasBackend. Author: Moragar. Last modified: 2026-12-12.
+      //    the tag, the category or the class has at least one value and decides
+      //    the pill: with "match all" one such rule is enough (a part must pass
+      //    it); with "match any" every rule with game data must be one, since a
+      //    part could else pass on a limit alone. Maker, tag and category are known
+      //    for every part the game has listed. Class is known from the index
+      //    letter, or stays unchecked. A pill of limits only (value, size, a stat,
+      //    can afford) is not such a pill: it narrows the tab it is used on.
+      // Dependencies: hasBackend. Author: Moragar. Last modified: 2026-12-28.
       internal static function names(param1:Object):Boolean
       {
          var rules:Array = param1 != null ? param1.rules as Array : null;
@@ -370,7 +372,7 @@ package
          {
             var field:String = String(rules[i].field);
             var values:Array = rules[i].values as Array;
-            if((field == "maker" || field == "tag" || field == "category") && values != null && values.length > 0) { named++; }
+            if((field == "maker" || field == "tag" || field == "category" || field == "class") && values != null && values.length > 0) { named++; }
             else if(hasBackend(field)) { other++; }
             i++;
          }
@@ -424,19 +426,6 @@ package
          return false;
       }
 
-      // Purpose: true when the row's family has no ship class. Any ship class can
-      //    use that part, so a Class rule passes it. The family is already on the
-      //    row from the maker index or the tab. This does not read the plugin.
-      // Inputs: one part row. Outputs: true for Cockpit, Bay, Docker, Hab,
-      //    Structural, Landing Gear, Fuel Tank and Cargo. The same families
-      //    HsbBrowser.noClassFamily uses. A missing type is not no-class.
-      // Dependencies: the row's partType. Author: Moragar. Last modified: 2026-12-28.
-      private static function noClassFamily(param1:Object):Boolean
-      {
-         var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
-         return kind == "Cockpit" || kind == "Bay" || kind == "Docker" || kind == "Hab" || kind == "Structural" || kind == "Landing Gear" || kind == "Fuel Tank" || kind == "Cargo";
-      }
-
       // One rule against one part. "skip" means the field has no data on this tab at all;
       // "unknown" means this part's value is not known yet (not previewed).
       internal static function ruleState(param1:Object, param2:Object, param3:Object):String
@@ -476,14 +465,9 @@ package
          }
          else if(field == "class")
          {
-            // A family with no ship class passes any Class rule. The family is
-            // already known, so this does not wait for a class letter. A
-            // class-bearing part stays strict: A does not match B, C or M.
-            // "" on a class-bearing part is a checked empty class and fails.
-            // null stays unchecked, so an unpreviewed reactor is not hidden
-            // before its class is known.
-            if(noClassFamily(param2)) { return "pass"; }
             have = param2.cls;
+            // "" is the checked no-class sentinel. It fails a Class rule. null stays
+            // unchecked, so an unpreviewed reactor is not hidden before its class is known.
             if(have != null && String(have).length == 0) { return "fail"; }
          }
          else if(field == "value") { have = param2.value; }
