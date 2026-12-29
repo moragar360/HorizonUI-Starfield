@@ -122,7 +122,7 @@ expect(/hz51FillGroup/.test(list) && /HZ51_BOX_R/.test(fnText(as, "hz51FillGroup
 	"3: each section group sits in a rounded panel");
 expect(/hz34Ring/.test(fnText(as, "hz51FillGroup").body) && /HZ51_BOX_A/.test(fnText(as, "hz51FillGroup").body),
 	"3: the group uses the thin accent ring, not a square 1px frame");
-expect(/drawRoundRect\(x0,y \+ 8,3,HZ51_ROW - 16/.test(list),
+expect(/drawRoundRect\(x0,y \+ 8,3,rowH - 16/.test(list),
 	"3: the selected row has the cyan left bar from the Dialogue mock");
 expect(/hz34Ring/.test(fnText(as, "hz51DrawCtrl").body) && /HZ51_BOX_R/.test(fnText(as, "hz51DrawCtrl").body),
 	"3: dropdowns are rounded pills");

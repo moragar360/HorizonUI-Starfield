@@ -137,7 +137,7 @@ expect(secOf("PlanetDetails") === "PLANET" && secOf("EquipmentExtras") === "EQUI
 // ---- 4. headers are not rows ----
 expect(now.every((r) => typeof r.k === "string" && r.k.length > 0 && typeof r.t === "string"), "every row has a key and a control (no header-only row to land on)");
 const rh = fnText(as, "hzSetRowH").body;
-expect(/\(r\.h \? HZ51_SEC : 0\) \+ HZ51_ROW/.test(rh), "row geometry counts the section header with the row, so selection follow and scrolling keep the header with its row");
+expect(/\(r\.h \? HZ51_SEC : 0\) \+ this\.hz51HelpRowH\(r\)/.test(rh), "row geometry counts the section header with the row, so selection follow and scrolling keep the header with its row");
 {
 	// selection follow over the real geometry: moving down through every row keeps the selected row inside the view
 	const h = { hzSetRow: 0, hzSetScroll: 0, hzSetMaxScroll: 0, HZ_SET_H: 1020, HZ_SET_TOP: 108, HZ51_FOOT: 54, HZ51_ROW: 58, HZ51_SEC: 32, hz34BanH() { return 40; }, hzSetNoteH(r) { return r.note ? 20 : 0; }, hz51QmGridH() { return 210; } };
@@ -147,6 +147,7 @@ expect(/\(r\.h \? HZ51_SEC : 0\) \+ HZ51_ROW/.test(rh), "row geometry counts the
 	const kr = /HZ51_ROW:Number = (\d+)/.exec(as); if (kr) h.HZ51_ROW = Number(kr[1]);
 	const ks = /HZ51_SEC:Number = (\d+)/.exec(as); if (ks) h.HZ51_SEC = Number(ks[1]);
 	const rhBody = fnText(as, "hzSetRowH").body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ51_(ROW|SEC)\b/g, "$1this.HZ51_$2");
+	h.hz51HelpRowH = function() { return this.HZ51_ROW; };
 	h.hzSetRowH = new Function("r", rhBody);
 	const wellBody = fnText(as, "hz51QmWell").body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ_SET_(H|TOP)\b/g, "$1this.HZ_SET_$2").replace(/([^.\w])HZ51_(FOOT|ROW|SEC)\b/g, "$1this.HZ51_$2");
 	h.hz51QmWell = new Function(wellBody);

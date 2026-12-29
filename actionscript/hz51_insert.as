@@ -274,6 +274,113 @@
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
+      // Purpose: width of one F11 row help line. Toggle and z-rows keep the
+      // title reserve. Slider rows (type n) keep 220. Dropdown rows stop before
+      // the 280 px control cap so help cannot run under the menu.
+      // Inputs: row. Outputs: pixels. F11 layout only. Never a HUD tick.
+      // Author: Moragar. Last modified: 2026-12-29.
+      private function hz51HelpW(r:Object) : Number
+      {
+         var box:Object = this.hz51ListBox();
+         var boxW:Number = Number(box.w);
+         var reserve:Number = 220;
+         if(r != null && r.t == "z") { reserve = HZ51_Z_RESERVE; }
+         else if(r != null && r.t == "b") { reserve = HZ51_SW_W + 22; }
+         else if(r != null && (r.t == "r" || r.t == "q" || r.t == "l" || r.t == "c" || r.t == "a" || r.t == "p" || r.t == "h" || r.t == "x"))
+         {
+            reserve = 304;
+         }
+         var w:Number = boxW - reserve;
+         if(w < 80) { w = 80; }
+         return w;
+      }
+      // Purpose: wrapped line count of one F11 help string at labW.
+      // Uses hz51StrW so the count matches the face hz51T draws. A word wider
+      // than labW, or a CJK run with no spaces, wraps by character.
+      // Inputs: help text, label width. Outputs: at least 1. F11 layout only.
+      // Author: Moragar. Last modified: 2026-12-29.
+      private function hz51HelpLines(s:String, labW:Number) : int
+      {
+         if(s == null || s.length == 0) { return 1; }
+         if(labW < 8) { labW = 8; }
+         var words:Array = s.split(" ");
+         var lines:int = 1;
+         var cur:Number = 0;
+         var i:int = 0;
+         var spaceW:Number = this.hz51StrW(" ", HZ51_HELP_PX, "rg", 0.1);
+         while(i < words.length)
+         {
+            var word:String = String(words[i]);
+            var ww:Number = this.hz51StrW(word, HZ51_HELP_PX, "rg", 0.1);
+            if(ww > labW + 0.5)
+            {
+               if(cur > 0) { lines++; cur = 0; }
+               var c:int = 0;
+               while(c < word.length)
+               {
+                  var ch:String = word.charAt(c);
+                  var cw:Number = this.hz51StrW(ch, HZ51_HELP_PX, "rg", 0.1);
+                  if(cur > 0 && cur + cw > labW + 0.5) { lines++; cur = 0; }
+                  cur += cw;
+                  c++;
+               }
+            }
+            else if(cur <= 0) { cur = ww; }
+            else if(cur + spaceW + ww > labW + 0.5) { lines++; cur = ww; }
+            else { cur += spaceW + ww; }
+            i++;
+         }
+         if(lines < 1) { lines = 1; }
+         return lines;
+      }
+      // Purpose: keep a row help string to two wrapped lines. A longer string
+      // ends with a clean ellipsis on line 2. The details panel still shows
+      // the full paragraph. Inputs: help text, width. Outputs: {t, lines}.
+      // F11 layout only. Author: Moragar. Last modified: 2026-12-29.
+      private function hz51HelpFit(s:String, labW:Number) : Object
+      {
+         if(s == null) { s = ""; }
+         var lines:int = this.hz51HelpLines(s, labW);
+         if(lines <= 2) { return {"t":s, "lines":lines < 1 ? 1 : lines}; }
+         var ell:String = "\u2026";
+         var cut:String = s;
+         while(cut.length > 1)
+         {
+            var sp:int = cut.lastIndexOf(" ");
+            if(sp > 0) { cut = cut.substr(0, sp); }
+            else { cut = cut.substr(0, cut.length - 1); }
+            while(cut.length > 0 && cut.charAt(cut.length - 1) == " ") { cut = cut.substr(0, cut.length - 1); }
+            if(cut.length > 0 && this.hz51HelpLines(cut + ell, labW) <= 2) { return {"t":cut + ell, "lines":2}; }
+         }
+         return {"t":ell, "lines":1};
+      }
+      // Purpose: fitted help for one row. Cached on the row so a later F11
+      // redraw does not measure the same paragraph again. Inputs: row.
+      // Outputs: {t, lines}. F11 layout and draw only.
+      // Author: Moragar. Last modified: 2026-12-29.
+      private function hz51HelpFitRow(r:Object) : Object
+      {
+         var note:String = r != null && r.note != undefined ? String(r.note) : "";
+         var labW:Number = this.hz51HelpW(r);
+         if(r != null && r._hfW == labW && r._hfN == note && r._hf != null) { return r._hf; }
+         var fit:Object = this.hz51HelpFit(note, labW);
+         if(r != null) { r._hfW = labW; r._hfN = note; r._hf = fit; }
+         return fit;
+      }
+      // Purpose: one settings row height. A help line that needs two wraps
+      // grows the 48 px row by 16 px so the second line is not clipped.
+      // Inputs: row. Outputs: pixels. F11 layout and draw only.
+      // Author: Moragar. Last modified: 2026-12-29.
+      private function hz51HelpRowH(r:Object) : Number
+      {
+         var h:Number = HZ51_ROW;
+         if(r == null || r.note == undefined) { return h; }
+         var note:String = String(r.note);
+         if(note.length == 0) { return h; }
+         var fit:Object = this.hz51HelpFitRow(r);
+         if(int(fit.lines) > 1) { h += 16; }
+         return h;
+      }
       // Purpose: shrink then ellipsize a header button label to maxW. Last
       // resort is "...". Outputs: {t, fs, w}.
       private function hz51FitHeadLab(s:String, maxW:Number, fs0:Number, face:String) : Object

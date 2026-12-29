@@ -120,7 +120,7 @@ expect((fnText(as, "hz51DrawRight").body.match(/LIVE PREVIEW/g) || []).length ==
 expect(/HZ51_PVC_H/.test(fnText(as, "hz51DrawRight").body) && /SETTING DETAILS/.test(fnText(as, "hz51DrawRight").body), "preview card then Setting Details below it");
 
 // 6. Module pills vertically centered on the row
-expect(/HZ51_ROW \/ 2/.test(fnText(as, "hz51DrawList").body) && /r\.t == \"md\"/.test(fnText(as, "hz51DrawList").body), "INSTALLED / ENABLED badge is vertically centered on the row");
+expect(/rowH \/ 2/.test(fnText(as, "hz51DrawList").body) && /r\.t == \"md\"/.test(fnText(as, "hz51DrawList").body), "INSTALLED / ENABLED badge is vertically centered on the row");
 
 // 7. Dropdowns drawn last, on top
 expect(/hz51DrawDrop/.test(fnText(as, "hz51Draw").body) && fnText(as, "hz51Draw").body.indexOf("hz51DrawDrop") > fnText(as, "hz51Draw").body.indexOf("hz51DrawList"), "dropdown menu is drawn after the list so it sits on top");

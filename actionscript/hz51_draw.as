@@ -295,7 +295,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(r.t == "mc") { return 76; }
          if(r.t == "w") { return 44; }
          if(r.t == "kg") { return this.hz51QmGridH(r.dis); }
-         return HZ51_ROW;
+         return this.hz51HelpRowH(r);
       }
       private function hz51GroupH(list:Array, fromLi:int, y0:Number, bottom:Number) : Number
       {
@@ -444,9 +444,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                continue;
             }
             var hit0:int = this.hzSetHits.length;
+            var rowH:Number = this.hz51HelpRowH(r);
             if(r.dis)
             {
-               this.hz30Lock(g,x0 + 16,y + Math.round(HZ51_ROW / 2),11,uint(T.mut),0.95,uint(T.fill));
+               this.hz30Lock(g,x0 + 16,y + Math.round(rowH / 2),11,uint(T.mut),0.95,uint(T.fill));
                b = dimS; g = dimS.graphics;
             }
             var rs:Boolean = i == this.hzSetRow && this.hzSetFocus == 0;
@@ -455,13 +456,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(rs || rh || glow)
             {
                g.beginFill(acc,glow ? 0.18 : (rs ? HZ51_SEL_A : 0.05));
-               g.drawRect(x0 + 1,y,boxW - 2,HZ51_ROW);
+               g.drawRect(x0 + 1,y,boxW - 2,rowH);
                g.endFill();
             }
             if(rs)
             {
                g.beginFill(acc,1);
-               g.drawRoundRect(x0,y + 8,3,HZ51_ROW - 16,2,2);
+               g.drawRoundRect(x0,y + 8,3,rowH - 16,2,2);
                g.endFill();
             }
             var labX:Number = r.dis ? x0 + 32 : x0 + 16;
@@ -470,7 +471,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var ctrlReserve:Number = r.t == "z" ? HZ51_Z_RESERVE : (r.t == "b" ? HZ51_SW_W + 22 : 220);
             var labW:Number = Math.max(80, boxW - ctrlReserve);
             var lb35:TextField = this.hz51T(b,String(r.l),labX,y + 6,labW,HZ51_TITLE_PX,"bd",uint(T.txt),0.8);
-            this.hzSetHits.push({"id":"row" + i,"x":x0,"y":y,"w":boxW,"h":HZ51_ROW});
+            this.hzSetHits.push({"id":"row" + i,"x":x0,"y":y,"w":boxW,"h":rowH});
             var inf35:String = r.dis ? null : this.hz35InfoOf(r);
             if(inf35 != null && lb35 != null && String(r.l).length > 0)
             {
@@ -478,19 +479,26 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(ix35 + 16 > labX + labW) { ix35 = labX + labW - 16; }
                var ion35:Boolean = this.hzSetHover == "inf" + i || (rs && this.hz35Kb);
                this.hz51InfoIcon(b,g,ix35,y + 14,acc,T,ion35,i);
-               if(ion35) { this.hz35Tip = {"t":inf35,"x":ix35,"y":y,"h":HZ51_ROW}; }
+               if(ion35) { this.hz35Tip = {"t":inf35,"x":ix35,"y":y,"h":rowH}; }
             }
             var help:String = r.note != undefined ? String(r.note) : "";
             if(help.length > 0)
             {
-               var ht2:TextField = this.hz51T(b,help,labX,y + 24,labW,HZ51_HELP_PX,"rg",uint(T.mut),0.1);
+               // hz51T assigns text while wordWrap is still false, so Scaleform
+               // keeps a single clipped line. Reassign after wrap, the same way
+               // SETTING DETAILS does, then allow two lines or a clean ellipsis.
+               var helpW:Number = this.hz51HelpW(r);
+               var fit:Object = this.hz51HelpFitRow(r);
+               var shown:String = String(fit.t);
+               var ht2:TextField = this.hz51T(b,shown,labX,y + 24,helpW,HZ51_HELP_PX,"rg",uint(T.mut),0.1);
                ht2.wordWrap = true;
                ht2.multiline = true;
-               ht2.width = labW;
-               ht2.height = 20;
+               ht2.width = helpW;
+               ht2.text = shown;
+               ht2.height = int(fit.lines) > 1 ? 36 : 20;
             }
             var v:* = r.dis ? r.dv : this.hzSetRowVal(r);
-            var cy:Number = y + Math.round(HZ51_ROW / 2);
+            var cy:Number = y + Math.round(rowH / 2);
             try
             {
                if(r.chip == "unavail") { this.hz51UnavailChip(b,g,R,cy,T); }
@@ -517,9 +525,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var next:Object = li + 1 < list.length ? list[li + 1] : null;
             if(next != null && !next.h)
             {
-               this.hz51Hair(g,x0,y + HZ51_ROW - 1,boxW,1,uint(T.txt),HZ51_DIV_A);
+               this.hz51Hair(g,x0,y + rowH - 1,boxW,1,uint(T.txt),HZ51_DIV_A);
             }
-            y += HZ51_ROW;
+            y += rowH;
             boxH = y - boxY;
             lastShown = li;
             li++;

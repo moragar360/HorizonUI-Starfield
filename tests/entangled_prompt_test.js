@@ -39,7 +39,7 @@ function argNames(sig) {
 	if (!m || !m[1].trim()) return [];
 	return m[1].split(",").map((a) => a.trim().split(":")[0].trim().split("=")[0].trim());
 }
-const H = { hzLt: function(s) { return s; }, hzT19Xl: function(s) { return s; }, hzT19VanLbl: function() { return H.van; }, int: function(n) { return n | 0; } };
+const H = { hzLt: function(s) { return s; }, hzT19Xl: function(s) { return s; }, hzT19VanLbl: function() { return H.van; }, hzT19LblLoc: function(s) { return s; }, int: function(n) { return n | 0; } };
 H.van = "";
 function bind(name) {
 	const f = fnText(as, name);

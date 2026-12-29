@@ -124,7 +124,7 @@ expect(!/ENTER_FRAME|setInterval/.test(fnText(as, "hz51PvPaint").body),
 expect(/function hz51UnavailChip/.test(as) && /chip == "unavail"/.test(fnText(as, "hz51DrawList").body),
 	"17/20: locked module rows draw an UNAVAILABLE chip and keep saved values");
 
-expect(/hz51FillGroup/.test(fnText(as, "hz51DrawList").body) && /drawRoundRect\(x0,y \+ 8,3,HZ51_ROW - 16/.test(fnText(as, "hz51DrawList").body),
+expect(/hz51FillGroup/.test(fnText(as, "hz51DrawList").body) && /drawRoundRect\(x0,y \+ 8,3,rowH - 16/.test(fnText(as, "hz51DrawList").body),
 	"18: section groups are rounded panels; the selected row uses the cyan left bar");
 expect(/hz34Ring\(win,0,0,W,H,HZ51_WIN_R/.test(fnText(as, "hz51Draw").body) && /b.mask = this.hzSetWinMask/.test(fnText(as, "hz51Draw").body) && /hzSetWinRing/.test(fnText(as, "hz51Draw").body),
 	"24: the accent ring is on the unmasked window so the bottom edge is kept, and the body is still clipped");
