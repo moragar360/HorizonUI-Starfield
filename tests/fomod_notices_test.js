@@ -168,6 +168,37 @@ if (fs.existsSync(zipPath)) {
 	writeStoredZip(noSwfZip, noSwf);
 	const noSwfRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noSwfZip], { encoding: "utf8" });
 	expect(noSwfRun.status !== 0 && /fonts_horizon\.swf/.test(noSwfRun.stderr || ""), "a font module without fonts_horizon.swf fails the notice check");
+
+	const fontReadmes = [
+		"README-Exo2.md",
+		"README-HorizonAerospace.md",
+		"README-HorizonStellar.md",
+		"README-Nasal.md",
+		"README-Roboto.md",
+		"README-Saira.md",
+		"README-TitilliumWeb.md",
+	];
+	expect(fontReadmes.every((name) => entries.has("01 Horizon Font/Interface/HorizonUI/" + name)), "the font module ships one attribution README per face");
+	const noReadme = new Map(entries);
+	noReadme.delete("01 Horizon Font/Interface/HorizonUI/README-HorizonAerospace.md");
+	const noReadmeZip = path.join(work, "font-mod-no-readme.zip");
+	writeStoredZip(noReadmeZip, noReadme);
+	const noReadmeRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noReadmeZip], { encoding: "utf8" });
+	expect(noReadmeRun.status !== 0 && /README-HorizonAerospace\.md/.test(noReadmeRun.stderr || ""), "a font module missing an attribution README fails the notice check");
+
+	const noOfl = new Map(entries);
+	noOfl.delete("01 Horizon Font/Interface/HorizonUI/OFL-Exo2.txt");
+	const noOflZip = path.join(work, "font-mod-no-ofl.zip");
+	writeStoredZip(noOflZip, noOfl);
+	const noOflRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noOflZip], { encoding: "utf8" });
+	expect(noOflRun.status !== 0 && /OFL-Exo2\.txt/.test(noOflRun.stderr || ""), "a font module missing an OFL file fails the notice check");
+
+	const noNotes = new Map(entries);
+	noNotes.delete("01 Horizon Font/Interface/HorizonUI/THIRD-PARTY-NOTICES.txt");
+	const noNotesZip = path.join(work, "font-mod-no-notices.zip");
+	writeStoredZip(noNotesZip, noNotes);
+	const noNotesRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noNotesZip], { encoding: "utf8" });
+	expect(noNotesRun.status !== 0 && /THIRD-PARTY-NOTICES\.txt/.test(noNotesRun.stderr || ""), "a font module missing THIRD-PARTY-NOTICES.txt fails the notice check");
 }
 
 const coreStage = path.join(work, "stage-core");
