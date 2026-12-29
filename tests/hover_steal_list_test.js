@@ -134,6 +134,7 @@ function layout(opts) {
 	expect(/var itemsSlot:Number = 140;/.test(list) && /this\.hzT19HdrR\.width = itemsSlot;/.test(list) && /this\.hzT19HdrR\.x = W - 14 - itemsSlot;/.test(list), "list card: ITEMS sits in a fixed 140-wide field");
 	expect(/hroom/.test(list) && /steal \? stw \+ 10/.test(list) && /nmTf\.width = hroom/.test(list), "list card: title room subtracts the measured STEAL chip from the 140 slot, not the painted ITEMS width");
 	expect(/stx \+ stw > this\.hzT19HdrR\.x - 4/.test(list), "list card: STEAL is clamped left of the ITEMS slot");
+	expect(/never run this branch for English/.test(list) && /hzL10nUsed != "en"/.test(list), "list card: the wide-label STEAL repair runs only when the language is not English");
 	const tick = fnText(SRC, "hzT19Tick").body;
 	expect(/if\(sig != this\.hzT19Sig\)/.test(tick) && tick.indexOf("hzT19Content") > tick.indexOf("if(sig != this.hzT19Sig)"), "list layout runs only on a content-signature change, not every frame");
 }
@@ -164,6 +165,35 @@ for (const c of cases) {
 		expect(!chip && !h.hzT19Ch2.visible, c.name + ": no STEAL chip when not stealing");
 		expect(!overlaps(title, items), c.name + ": title does not overlap ITEMS");
 	}
+}
+
+const locCases = [
+	{ lang: "zh-cn", steal: "偷窃", items: "物品", header: "武器弹药补给箱", scale: 1.15, cjk: true },
+	{ lang: "de", steal: "STEHLEN", items: "GEGENSTÄNDE", header: "Waffenkiste der Siedler", scale: 1.15 },
+	{ lang: "fr", steal: "VOLER", items: "OBJETS", header: "Caisse d'armes de la colonie", scale: 1.15 },
+	{ lang: "pl", steal: "UKRADNIJ", items: "PRZEDMIOTY", header: "Skrzynia z bronią osady", scale: 1.15 },
+];
+for (const c of locCases) {
+	const h = makeHost();
+	h.hzL10nUsed = c.lang;
+	h.hzUItems = c.items;
+	h.hzLt = (s) => (s === "STEAL" ? c.steal : (s === "ITEMS" ? c.items : s));
+	h.hzTextScale = c.scale;
+	const scaleFonts = (t) => { if (t && t.fs) t.fs = Math.round(t.fs * c.scale * 10) / 10; };
+	[h.hzT19Name, h.hzT19Meta, h.hzT19Ch1, h.hzT19Ch2, h.hzT19Ch3, h.hzT19HdrR, h.hzT19Foot, h.hzT19FootR].forEach(scaleFonts);
+	h.hzT19Rows.forEach((r) => { scaleFonts(r.n); scaleFonts(r.c); scaleFonts(r.t); });
+	if (c.cjk) {
+		h.hzTW = function (t) { return t.textWidth * 1.7; };
+	}
+	h.hzTgItems = [{ sName: "Med Pack", uCount: 12, uRarity: 0 }];
+	h.hzT19Content("list", { sHeaderText: c.header, bStealing: true, aButtons: [], uMode: 4, bShowRolloverActivation: true }, {}, 0, 0);
+	const title = ink(h.hzT19Name);
+	const items = ink(h.hzT19HdrR);
+	const chip = h.recs.filter((r) => String(r.n).indexOf("chip:") === 0).pop();
+	expect(!!chip && h.hzT19Ch2._t === c.steal, c.lang + " large text: localized STEAL chip is on");
+	expect(!!title && !!items && !!chip && !overlaps(title, chip), c.lang + " large text: STEAL does not overlap the crate name");
+	expect(!!chip && !!items && !overlaps(chip, items), c.lang + " large text: STEAL does not overlap ITEMS");
+	expect(!!title && !!items && !overlaps(title, items), c.lang + " large text: crate name does not overlap ITEMS");
 }
 
 console.log("hover steal list: " + passed + " ok, " + (failed ? failed + " FAILED" : "all passed"));

@@ -1440,7 +1440,7 @@
          this.hzCardBodies.push({"s":g,"w":HZ_CMP_W,"h":36,"k":"cmp"});
          this.hzDrawCmpBody(g);
          this.HorizonCompass_mc.addChild(g);
-         for each(var n:String in HZ_CARD)
+         for each(var n:String in this.hzCardLoc)
          {
             this.hzCmpLabels.push(this.hzText(this.HorizonCompass_mc,n,0,9,40,12,0x9FC7D4,false,"lbl"));
          }
@@ -1493,7 +1493,7 @@
                var idx:int = int(Math.round(deg / 45)) % 8;
                var ds:String = String(hi);
                while(ds.length < 3) { ds = "0" + ds; }
-               this.hzCmpCenter.text = HZ_CARD[idx] + " \u00B7 " + ds + "°";
+               this.hzCmpCenter.text = String(this.hzCardLoc[idx]) + " \u00B7 " + ds + "°";
             }
          }
          this.hzCmpDeg = deg;
@@ -1727,7 +1727,7 @@
          this.HorizonQuest_mc = new Sprite();
          this.hzCard(this.HorizonQuest_mc,HZ_W,94,"flag","QUEST TRACKER");
          this.hzTile(this.HorizonQuest_mc,8,HZ_HDR + 6,HZ_W - 16,52);
-         this.hzQTitle = this.hzText(this.HorizonQuest_mc,"ACTIVE OBJECTIVE",16,HZ_HDR + 9,HZ_W - 136,9,HZ_LABEL,false,"lbl");
+         this.hzQTitle = this.hzText(this.HorizonQuest_mc,this.hzUActObj,16,HZ_HDR + 9,HZ_W - 136,9,HZ_LABEL,false,"lbl");
          this.hzQActiveSub = this.hzText(this.HorizonQuest_mc,"",HZ_W - 116,HZ_HDR + 9,100,9,HZ_ACCENT,true,"lbl",true);
          var bar:Sprite = new Sprite();
          bar.graphics.beginFill(HZ_ACCENT,0.9);
@@ -1735,7 +1735,7 @@
          bar.graphics.endFill();
          bar.x = 16; bar.y = HZ_HDR + 27;
          this.HorizonQuest_mc.addChild(bar);
-         this.hzQActive = this.hzText(this.HorizonQuest_mc,"No active objective",24,HZ_HDR + 27,HZ_W - 40,13,HZ_VALUE,false,"sec");
+         this.hzQActive = this.hzText(this.HorizonQuest_mc,this.hzUNoObj,24,HZ_HDR + 27,HZ_W - 40,13,HZ_VALUE,false,"sec");
          this.hzBuildQuest19();
          this.HorizonQuest_mc.scaleX = this.HorizonQuest_mc.scaleY = HZ_SCALE;
          this.HorizonQuest_mc.x = 1920 - 80 - HZ_W * HZ_SCALE;
@@ -3035,7 +3035,7 @@
          this.HorizonCompactQuest_mc = new Sprite();
          this.hzTile(this.HorizonCompactQuest_mc,0,0,HZ_W,24);
          this.hzIcon(this.HorizonCompactQuest_mc,"flag",8,6,HZ_ACCENT);
-         this.hzCQText = this.hzText(this.HorizonCompactQuest_mc,this.hzQActive ? this.hzQActive.text : "No active objective",26,4,HZ_W - 112,11,HZ_VALUE,false,"sec");
+         this.hzCQText = this.hzText(this.HorizonCompactQuest_mc,this.hzQActive ? this.hzQActive.text : this.hzUNoObj,26,4,HZ_W - 112,11,HZ_VALUE,false,"sec");
          this.hzCQDist = this.hzText(this.HorizonCompactQuest_mc,this.hzQActiveSub ? this.hzQActiveSub.text : "",HZ_W - 90,4,82,11,HZ_ACCENT,true,"lbl",true);
          this.hzBuildCQuest19();
          this.HorizonCompactQuest_mc.scaleX = this.HorizonCompactQuest_mc.scaleY = HZ_SCALE * this.hzHudScale;
@@ -3619,7 +3619,7 @@
          }
          if(this.hzQTitle)
          {
-            this.hzQTitle.text = next.length > 0 ? next.toUpperCase() : "ACTIVE OBJECTIVE";
+            this.hzQTitle.text = next.length > 0 ? next.toUpperCase() : this.hzUActObj;
          }
          this.hzQName = next;
          if(changed)
@@ -4241,7 +4241,7 @@
          this.hzQTracked = false;
          this.hzQName = "";
          this.hzQObjStr = "";
-         if(this.hzQTitle) { this.hzQTitle.text = "ACTIVE OBJECTIVE"; }
+         if(this.hzQTitle) { this.hzQTitle.text = this.hzUActObj; }
          try { this.hzQSync(); } catch(e0:Error) { }
          try { this.hzRefreshVisibility(); } catch(e1:Error) { }
          this.hz40Scan = false;
@@ -5383,6 +5383,12 @@
       private var hzUTempC:String = " °C";
       private var hzUTempF:String = " °F";
       private var hzStNames:Array = ["HIDDEN","DETECTED","CAUTION","EVADING","DANGER"];
+      // Compass abbreviations and HUD chrome cached on language change. Heading ticks read these only.
+      private var hzCardLoc:Array = ["N","NE","E","SE","S","SW","W","NW"];
+      private var hzUHold:String = "HOLD";
+      private var hzUNoObj:String = "No active objective";
+      private var hzUActObj:String = "ACTIVE OBJECTIVE";
+      private var hzURar:Array = ["","RARE","EPIC","LEGENDARY","EXOTIC"];
       private var hzJaFont:Boolean = false;   // JP_NB is loaded (game language is Japanese)
       private var hzZhFont:Boolean = false;   // DFZongYi is loaded (game language is Chinese)
       private var hzLanguage:String = "auto";
@@ -6216,6 +6222,65 @@
             this.hzL("hud.stealth.evading", "EVADING"),
             this.hzL("hud.stealth.danger", "DANGER")
          ];
+         this.hzCardLoc = [
+            this.hzL("hud.compass.n", "N"),
+            this.hzL("hud.compass.ne", "NE"),
+            this.hzL("hud.compass.e", "E"),
+            this.hzL("hud.compass.se", "SE"),
+            this.hzL("hud.compass.s", "S"),
+            this.hzL("hud.compass.sw", "SW"),
+            this.hzL("hud.compass.w", "W"),
+            this.hzL("hud.compass.nw", "NW")
+         ];
+         this.hzUHold = this.hzLt("HOLD");
+         this.hzUNoObj = this.hzL("hud.hud_label.no_active_objective", "No active objective");
+         this.hzUActObj = this.hzL("hud.hud_label.active_objective", "ACTIVE OBJECTIVE");
+         this.hzURar = ["", this.hzLt("RARE"), this.hzLt("EPIC"), this.hzLt("LEGENDARY"), this.hzLt("EXOTIC")];
+         this.hzCardApplyLoc();
+      }
+      // Purpose: stamp cached compass letters onto existing label fields after a
+      // language change. Heading ticks keep reading hzCardLoc and never call hzL.
+      // Inputs: hzCardLoc. Outputs: compass / watch label text. Author: Moragar.
+      private function hzCardApplyLoc() : void
+      {
+         var i:int = 0;
+         if(this.hzCmpLabels != null)
+         {
+            while(i < this.hzCmpLabels.length && i < this.hzCardLoc.length)
+            {
+               try { TextField(this.hzCmpLabels[i]).text = String(this.hzCardLoc[i]); } catch(eC:Error) { }
+               i++;
+            }
+         }
+         i = 0;
+         if(this.hzCmpLbl19 != null)
+         {
+            while(i < this.hzCmpLbl19.length && i < this.hzCardLoc.length)
+            {
+               try { TextField(this.hzCmpLbl19[i]).text = String(this.hzCardLoc[i]); } catch(eC2:Error) { }
+               i++;
+            }
+         }
+         i = 0;
+         if(this.hz43Cards != null)
+         {
+            while(i < this.hz43Cards.length && i < this.hzCardLoc.length)
+            {
+               try { TextField(this.hz43Cards[i]).text = String(this.hzCardLoc[i]); } catch(eC3:Error) { }
+               i++;
+            }
+         }
+         if(this.hzT19Btn != null)
+         {
+            i = 0;
+            while(i < this.hzT19Btn.length)
+            {
+               try { TextField(this.hzT19Btn[i].hh).text = this.hzUHold; } catch(eH:Error) { }
+               i++;
+            }
+         }
+         if(this.hzQTitle) { this.hzQTitle.text = this.hzUActObj; }
+         if(this.hzQActive && (this.hzQName == null || this.hzQName.length == 0) && (this.hzQObjStr == null || this.hzQObjStr.length == 0)) { this.hzQActive.text = this.hzUNoObj; }
       }
       // Purpose: refresh HUD chrome that was stamped at card build. Called from
       // hzSetL10n only. Ticks keep using the TextField text already set here.
@@ -6384,6 +6449,12 @@
       }
       private function hz51HelpOf(k:String, r:Object) : String
       {
+         // Preset / backup rows build info at F11 rebuild (preset name, folder).
+         // A static settings.details._hz37* string would hide that live text.
+         if(k != null && k.indexOf("_hz37") == 0 && r != null && r.info != undefined && String(r.info).length > 0)
+         {
+            return String(r.info);
+         }
          var id:String = this.hz51HelpKey(k);
          var byId:String = id.length > 0 ? this.hzL("settings.details." + id, "") : "";
          if(byId.length > 0) { return byId; }
@@ -6649,8 +6720,12 @@
             // Catalog notes used to win over settings.line and stay English.
             // settings.note.<k> keeps the short English row line and its translations.
             var noteLoc:String = k.length > 0 ? this.hzL("settings.note." + k, "") : "";
-            if(noteLoc.length > 0) { r.note = noteLoc; }
+            // Preset rows keep the builder note (count, backup state). settings.note._hz37pick
+            // is the empty-list line and must not replace a live preset count.
+            if(k.indexOf("_hz37") == 0 && r.note != undefined && String(r.note).length > 0) { r.note = this.hzLt(String(r.note)); }
+            else if(noteLoc.length > 0) { r.note = noteLoc; }
             else if(r.note == undefined || String(r.note).length == 0) { r.note = this.hz51Line(k, r); }
+            else { r.note = this.hzLt(String(r.note)); }
             if(r.dis) { r.n13 = true; }
             if(this.hz37Cf == k && k.indexOf("_hz37") != 0) { r.note = this.hz37Note(k, String(r.note)); }
             if(k.length >= 7 && k.substr(k.length - 7) == "Compact" && r.opts == undefined)
@@ -6718,14 +6793,14 @@
                if(!eventRule)
                {
                   mute = true;
-                  r.note = "Used only when Show when is an event choice. Your saved time is kept.";
+                  r.note = this.hzL("settings.note.char_seconds_event", "Used only when Show when is an event choice. Your saved time is kept.");
                   r.n13 = true;
                }
             }
             if(k == "QuickMenuExtended" && !this.hz51On("QuickMenuHorizon"))
             {
                mute = true;
-               r.note = "Turn on Horizon Style first. Extended Mode stays off until the Horizon look is on. Saved preference is kept.";
+               r.note = this.hzL("settings.note.qm_style_first", "Turn on Horizon Style first. Extended Mode stays off until the Horizon look is on. Saved preference is kept.");
                r.n13 = true;
             }
             if(k.indexOf("QuickMenuKey") == 0 || k == "QuickMenuSlotCount" || k == "QuickMenuSlotsPerRow" || k == "QuickMenuExtendedLayout" || k == "QuickMenuExtEmptySlots" || k == "QuickMenuExtPanelOpacity" || k == "QuickMenuExtSlotScale" || k == "_qmkeys" || k == "_qmclear")
@@ -6733,7 +6808,7 @@
                if(!extOn)
                {
                   mute = true;
-                  r.note = "Turn on Extended Mode to bind keys. Saved keys are kept.";
+                  r.note = this.hzL("settings.note.qm_ext_keys", "Turn on Extended Mode to bind keys. Saved keys are kept.");
                   r.n13 = true;
                }
             }
@@ -6742,14 +6817,14 @@
                if(!hideHud)
                {
                   mute = true;
-                  r.note = "Only used while Hide Horizon HUD while scanning is on.";
+                  r.note = this.hzL("settings.note.scan_vitals_hidehud", "Only used while Hide Horizon HUD while scanning is on.");
                   r.n13 = true;
                }
             }
             if((k == "PerfMode" || k == "PerfDump") && !this.hz51On("PerfDiag"))
             {
                mute = true;
-               r.note = "Turn on Advanced Performance Timing first. These turn off with it.";
+               r.note = this.hzL("settings.note.perf_timing_off", "Turn on Advanced Performance Timing first. These turn off with it.");
                r.n13 = true;
             }
             if(!locked && mute)
@@ -6840,14 +6915,14 @@
       {
          var st:Object = {"id":id,"on":false,"inst":false,"paused":false,"why":"","act":""};
          if(id == "core") { st.inst = true; st.on = true; return st; }
-         if(id == "font") { st.inst = this.hz30FontAvail(); st.on = st.inst; if(!st.inst) { st.why = "Install it from the Horizon UI installer."; } return st; }
+         if(id == "font") { st.inst = this.hz30FontAvail(); st.on = st.inst; if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); } return st; }
          if(id == "quickmenu")
          {
             st.inst = this.hz30Mod["quickmenu"] === 1;
             st.on = st.inst && this.hzQmOn !== false;
             st.paused = st.inst && this.hzQmConflict;
-            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
-            else if(st.paused) { st.why = "Extended Mode is paused because another favorites add-on is installed."; st.act = "Horizon style still works. Extended slots stay off until the other add-on is removed."; }
+            if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); }
+            else if(st.paused) { st.why = this.hzLt("Extended Mode is paused because another favorites add-on is installed."); st.act = this.hzLt("Horizon style still works. Extended slots stay off until the other add-on is removed."); }
             return st;
          }
          if(id == "comms")
@@ -6855,8 +6930,8 @@
             st.inst = this.hz30Mod["comms"] === 1;
             st.on = st.inst && this.hz51On("Subtitles");
             st.paused = st.inst && this.hz31SubForeign().length > 0 && Boolean(this.hz31Val("SubAutoPause"));
-            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
-            else if(st.paused) { st.why = "Horizon subtitles are paused because another add-on was found."; st.act = "Use Horizon to turn Horizon's own menus back on."; }
+            if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); }
+            else if(st.paused) { st.why = this.hzLt("Horizon subtitles are paused because another add-on was found."); st.act = this.hzLt("Use Horizon to turn Horizon's own menus back on."); }
             return st;
          }
          if(id == "comms_dialogue")
@@ -6864,27 +6939,27 @@
             st.inst = this.hz30Mod["comms"] === 1;
             st.on = st.inst && this.hz51On("Dialogue");
             st.paused = st.inst && this.hz31DlgForeign() && Boolean(this.hz31Val("DlgAutoPause"));
-            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
-            else if(st.paused) { st.why = "Horizon dialogue is paused because another add-on was found."; st.act = "Use Horizon to turn Horizon's own menus back on."; }
+            if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); }
+            else if(st.paused) { st.why = this.hzLt("Horizon dialogue is paused because another add-on was found."); st.act = this.hzLt("Use Horizon to turn Horizon's own menus back on."); }
             return st;
          }
          if(id == "scanner")
          {
             st.inst = this.hz30Mod["scanner"] === 1;
             st.on = st.inst;
-            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
+            if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); }
             return st;
          }
          if(id == "scope")
          {
             st.inst = this.hz30Mod["scope"] === 1;
             st.on = st.inst;
-            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
+            if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); }
             return st;
          }
          st.inst = this.hzMsglogModule() == 1;
          st.on = st.inst;
-         if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
+         if(!st.inst) { st.why = this.hzLt("Install it from the Horizon UI installer."); }
          return st;
       }
       private function hz51Unavail(rows:Array, why:String) : Array
@@ -6898,7 +6973,7 @@
                rows[i].chip = "unavail";
                if(rows[i].dv === undefined && this.hzSetPend != null) { rows[i].dv = this.hzSetPend[String(rows[i].k)]; }
                var note:String = String(rows[i].note != undefined ? rows[i].note : why);
-               if(note.indexOf("Saved preference is kept.") < 0) { note = (note.length > 0 ? note + " " : "") + "Saved preference is kept."; }
+               if(note.indexOf("Saved preference is kept.") < 0 && note.indexOf(this.hzLt("Saved preference is kept.")) < 0) { note = (note.length > 0 ? note + " " : "") + this.hzLt("Saved preference is kept."); }
                rows[i].note = note;
                rows[i].n13 = true;
             }
@@ -7073,7 +7148,7 @@
                   rows.push({"k":"ScopeChipScale","l":"CHIP SIZE","t":"n","mn":0.6,"mx":1.6,"st":0.05,"sub":true});
                   rows.push({"k":"_hz42scrst","l":"CHIP SPOT + SIZE","t":"x","btn":"RESET","sub":true});
                }
-               var missSc:String = "Scope is not installed. The hold-breath chip is unavailable. You can add Scope from the Horizon UI installer. Saved choices are kept.";
+               var missSc:String = this.hzLt("Scope is not installed. The hold-breath chip is unavailable. You can add Scope from the Horizon UI installer. Saved choices are kept.");
                var si:int = 0;
                var inserted:Boolean = false;
                while(si < rows.length)
@@ -7167,11 +7242,11 @@
             {"k":"_qmkeys","l":"EXTENDED SLOT KEYS","t":"kg","h":"EXTENDED SLOT KEYS"}];
          var qmOff:Boolean = this.hz30Mod["quickmenu"] !== 1;
          var qmConf:Boolean = this.hzQmConflict;
-         var miss:String = "Quick Menu is not installed. The favorites cross stays the game's. You can add Quick Menu from the Horizon UI installer. Saved choices are kept.";
+         var miss:String = this.hzLt("Quick Menu is not installed. The favorites cross stays the game's. You can add Quick Menu from the Horizon UI installer. Saved choices are kept.");
          if(qmOff)
          {
             rows.unshift(this.hz51ModRow("quickmenu", miss, "off"));
-            return this.hz51Unavail(rows, "Quick Menu module not installed. Reinstall Horizon UI and pick Quick Menu in the installer to use these settings.");
+            return this.hz51Unavail(rows, this.hzLt("Quick Menu module not installed. Reinstall Horizon UI and pick Quick Menu in the installer to use these settings."));
          }
          rows.unshift(this.hz51ModRow("quickmenu", "", "on"));
          if(qmConf)
@@ -7182,12 +7257,12 @@
                if(String(rows[i].k) != "QuickMenuHorizon" && String(rows[i].t) != "m" && String(rows[i].t) != "mb")
                {
                   rows[i].dis = true;
-                  rows[i].note = "Extended Mode is paused because another favorites add-on is installed. Saved keys are kept.";
+                  rows[i].note = this.hzLt("Extended Mode is paused because another favorites add-on is installed. Saved keys are kept.");
                   rows[i].n13 = true;
                }
                i++;
             }
-            rows.splice(1, 0, this.hz51ModRow("quickmenu", "Another favorites add-on is installed. Horizon Style still works. Extended slots stay off until that add-on is removed.", "paused"));
+            rows.splice(1, 0, this.hz51ModRow("quickmenu", this.hzLt("Another favorites add-on is installed. Horizon Style still works. Extended slots stay off until that add-on is removed."), "paused"));
          }
          return rows;
       }
@@ -7306,7 +7381,7 @@
          }
          if(id == "ov" && m["_hz30m_scanner"] != undefined) { /* banner comes from hz51WrapMod */ }
          if(id == "ap") { rows.push(this.hz51Goto("_goto_temp","TEMPERATURE UNITS",1,this.hz51PageIndex(1,"clk"),"TempUnit","SHORTCUT")); }
-         return this.hz51WrapMod(rows, "scanner", "Scanner is not installed. Scanner panels and signals are unavailable. You can add Scanner from the Horizon UI installer. Saved choices are kept.");
+         return this.hz51WrapMod(rows, "scanner", this.hzLt("Scanner is not installed. Scanner panels and signals are unavailable. You can add Scanner from the Horizon UI installer. Saved choices are kept."));
       }
       private function hz51CommsMap() : Object
       {
@@ -7331,7 +7406,7 @@
       }
       private function hz51Comms(id:String) : Array
       {
-         var miss:String = "Comms is not installed. Mission toasts and reaction cards are unavailable. You can add Comms from the Horizon UI installer. Saved choices are kept.";
+         var miss:String = this.hzLt("Comms is not installed. Mission toasts and reaction cards are unavailable. You can add Comms from the Horizon UI installer. Saved choices are kept.");
          var src:Object = this.hz51CommsMap();
          var keys:Array = [];
          var rows:Array = [];
@@ -7369,7 +7444,7 @@
             rows.push({"k":"DlgAutoPause","l":"DIALOGUE CONFLICT AUTO-PAUSE","t":"b"});
             rows.push({"k":"_ownsub","l":"SUBTITLES","t":"md","badge": subPause ? "PAUSED" : "ACTIVE","h":"OWNERSHIP","dis":true});
             rows.push({"k":"_owndlg","l":"DIALOGUE","t":"md","badge": dlgPause ? "PAUSED" : "ACTIVE","dis":true});
-            rows.push(this.hz51Goto("_goto_mst","MISSION TOASTS & REACTION CARDS",3,this.hz51PageIndex(3,"mst"),"MissionToast","RELATED"));
+            rows.push(this.hz51Goto("_goto_mst",this.hzL("settings.ui.mission_toasts_reaction_cards","MISSION TOASTS & REACTION CARDS"),3,this.hz51PageIndex(3,"mst"),"MissionToast","RELATED"));
             var stC:Object = this.hz51ModState("comms");
             if(!stC.inst) { return this.hz51WrapMod(rows, "comms", miss); }
             if(stC.paused)
@@ -7474,14 +7549,14 @@
          // Runtime-disableable modules get swk (an existing INI key). Install-only
          // modules are status. No new INI keys. Author: Moragar. Last modified: 2026-11-27.
          var list:Array = [
-            {"id":"core","l":"CORE HUD","d":"Vitals, compass, quest tracker, and the other HUD cards."},
-            {"id":"font","l":"HORIZON FONT","d":"Exo 2 and the other Horizon typefaces. Face is chosen under Appearance."},
-            {"id":"quickmenu","l":"QUICK MENU","d":"Horizon favorites cross and extra slots 13-24. Off hands the menu back to the game.","swk":"QuickMenuHorizon"},
-            {"id":"comms","l":"COMMS","d":"Horizon subtitle lines. Off leaves the game's subtitles.","swk":"Subtitles"},
-            {"id":"comms_dialogue","l":"COMMS DIALOGUE","d":"Horizon dialogue list. Off leaves the game's dialogue menu.","swk":"Dialogue"},
-            {"id":"scanner","l":"SCANNER","d":"Horizon hand scanner panels, signals, and survey."},
-            {"id":"scope","l":"SCOPE","d":"Hold-breath chip while you aim down a scope."},
-            {"id":"msglog","l":"NOTIFICATIONS","d":"Message Log recording. Record on/off lives on the Message Log page."}
+            {"id":"core","l":"CORE HUD","d":this.hzLt("Vitals, compass, quest tracker, and the other HUD cards.")},
+            {"id":"font","l":"HORIZON FONT","d":this.hzLt("Exo 2 and the other Horizon typefaces. Face is chosen under Appearance.")},
+            {"id":"quickmenu","l":"QUICK MENU","d":this.hzLt("Horizon favorites cross and extra slots 13-24. Off hands the menu back to the game."),"swk":"QuickMenuHorizon"},
+            {"id":"comms","l":"COMMS","d":this.hzLt("Horizon subtitle lines. Off leaves the game's subtitles."),"swk":"Subtitles"},
+            {"id":"comms_dialogue","l":"COMMS DIALOGUE","d":this.hzLt("Horizon dialogue list. Off leaves the game's dialogue menu."),"swk":"Dialogue"},
+            {"id":"scanner","l":"SCANNER","d":this.hzLt("Horizon hand scanner panels, signals, and survey.")},
+            {"id":"scope","l":"SCOPE","d":this.hzLt("Hold-breath chip while you aim down a scope.")},
+            {"id":"msglog","l":"NOTIFICATIONS","d":this.hzLt("Message Log recording. Record on/off lives on the Message Log page.")}
          ];
          var rows:Array = [{"k":"_dirinst","l":"INSTALLED, ENABLED, AND VISIBLE","t":"x","btn":"—","h":"STATUS DIRECTORY","dis":true,"dv":true}];
          rows.push(this.hz51Goto("_goto_showwhen","SHOW WHEN",0,this.hz51PageIndex(0,"sta"),"VitalsRule","RELATED"));
@@ -7493,6 +7568,10 @@
             var badge:String = this.hz51ModBadge(st, id);
             var r:Object = {"k":"_mod_" + id,"l":String(list[i].l),"t":"mc","badge":badge,"h": i == 0 ? "MODULES" : "","modid":id,"body":String(list[i].d)};
             r.t = "mc";
+            // Draw uses these flags after LocRows translates the badge text.
+            r.modInst = st.inst === true;
+            r.modPaused = st.paused === true;
+            r.modOn = st.on === true;
             if(list[i].swk != undefined) { r.swk = String(list[i].swk); }
             if(!st.inst) { r.note = String(st.why); r.n13 = true; r.dis = true; r.dv = 0; r.chip = "unavail"; }
             else if(st.paused) { r.note = String(st.why) + (st.act.length > 0 ? " " + String(st.act) : ""); r.n13 = true; r.warn = true; }
@@ -7509,7 +7588,7 @@
             {"k":"_mlfolder","l":"FOLDER","t":"x","btn":"SHOW"},
             {"k":"_mlold","l":"OLD CHARACTER LOGS","t":"x","btn":"OPEN"},
             {"k":"_msglog","l":"OPEN LOG","t":"x","btn":"OPEN"}];
-         if(this.hzMsglogModule() == 0) { return this.hz51WrapMod(rows, "msglog", "Notifications is not installed. The Message Log is unavailable. You can add it from the Horizon UI installer. Saved choices are kept."); }
+         if(this.hzMsglogModule() == 0) { return this.hz51WrapMod(rows, "msglog", this.hzLt("Notifications is not installed. The Message Log is unavailable. You can add it from the Horizon UI installer. Saved choices are kept.")); }
          return rows;
       }
       private function hz51IndexBuild() : void
@@ -8407,8 +8486,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var h:Number = 76;
          var warn:uint = 0xE8B84A;
-         var paused:Boolean = r.warn === true || String(r.badge).indexOf("PAUSED") == 0;
-         var inst:Boolean = String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0;
+         var paused:Boolean = r.warn === true || r.modPaused === true || String(r.badge).indexOf("PAUSED") == 0;
+         var inst:Boolean = r.modInst === true || (String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0);
          var edge:uint = paused ? warn : (inst ? acc : uint(T.line));
          g.beginFill(uint(T.tile),Number(T.tia)); g.drawRoundRect(x0,y,boxW,h,HZ51_BOX_R,HZ51_BOX_R); g.endFill();
          if(inst) { g.beginFill(acc,0.07); g.drawRoundRect(x0,y,boxW,h,HZ51_BOX_R,HZ51_BOX_R); g.endFill(); }
@@ -9440,14 +9519,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hz51PvModule(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, r:Object) : void
       {
-         var on:Boolean = r != null && r.swk != undefined ? this.hz51On(String(r.swk)) : (r != null && String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0 && String(r.badge).indexOf("DISABLED") < 0);
+         var on:Boolean = r != null && r.swk != undefined ? this.hz51On(String(r.swk)) : (r != null && (r.modOn === true || (String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0 && String(r.badge).indexOf("DISABLED") < 0)));
          var lab:String = r != null && r.l != undefined ? String(r.l) : "MODULE";
          g.beginFill(on ? acc : uint(T.tile),on ? 0.16 : 0.5);
          g.drawRoundRect(x + 12,y + 28,w - 24,40,HZ51_BOX_R,HZ51_BOX_R);
          g.endFill();
          this.hz34Ring(b,x + 12,y + 28,w - 24,40,HZ51_BOX_R,on ? acc : uint(T.mut),0.6,1);
          this.hz51T(b,lab,x + w / 2,y + 34,w - 32,10,"bd",uint(T.txt),0.4,"center");
-         this.hz51T(b,on ? "HORIZON ON" : "STATUS",x + w / 2,y + 50,w - 32,8,"sb",on ? acc : uint(T.mut),0.8,"center");
+         this.hz51T(b,this.hzLt(on ? "HORIZON ON" : "STATUS"),x + w / 2,y + 50,w - 32,8,"sb",on ? acc : uint(T.mut),0.8,"center");
       }
       private function hz51PvCard(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
@@ -16203,7 +16282,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          while(i < HZ_CARD.length)
          {
             var card:Boolean = i % 2 == 0;
-            this.hzCmpLbl19.push(this.hzT(p,HZ_CARD[i],0,card ? 9 : 12,40,card ? 15 : 11,card ? "sb" : "rg",card ? "main" : "mut",0,"center",0xFFFFFF,true));
+            this.hzCmpLbl19.push(this.hzT(p,String(this.hzCardLoc[i]),0,card ? 9 : 12,40,card ? 15 : 11,card ? "sb" : "rg",card ? "main" : "mut",0,"center",0xFFFFFF,true));
             i++;
          }
          this.hzCmpMarks19 = new Sprite(); p.addChild(this.hzCmpMarks19);
@@ -16653,7 +16732,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var qlErr:Boolean = false;
          var name:String = this.hzQName != null ? this.hzQName : "";
          var obj:String = this.hzQObjStr != null ? this.hzQObjStr : "";
-         var title:String = name.length > 0 ? name : (obj.length > 0 ? obj : "No active objective");
+         var title:String = name.length > 0 ? name : (obj.length > 0 ? obj : this.hzUNoObj);
          var sub:String = name.length > 0 ? obj : "";
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          if(this.hzQ19T)
@@ -18250,7 +18329,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var lh:TextField = this.hzT(p,"",0,0,160,13,"sb","mut",1.6);
             var kp:TextField = this.hzT(p,"",0,0,60,12,"bd","col",0,"left");
             var kh:TextField = this.hzT(p,"",0,0,60,12,"bd","col",0,"left");
-            var hh:TextField = this.hzT(p,"HOLD",0,0,60,11,"rg","mut",1.2);
+            var hh:TextField = this.hzT(p,this.hzUHold,0,0,60,11,"rg","mut",1.2);
             this.hzChip13(lp,"Hover");
             this.hzChip13(lh,"Hover");
             this.hzChip13(kp,"Hover");
@@ -23011,7 +23090,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             // v0.25: left accent stripe like the equipment card (red while stealing; rarity stays on its chip)
             this.hzAccStripe(g,H,steal ? HZ_RED : HZ_ACCENT);
             var cx:Number = 18;
-            if(rar > 0 && rar < HZ_RARN.length) { cx += this.hzChip(g,this.hzT19Ch1,cx,36,String(HZ_RARN[rar]),uint(HZ_RAR[rar]),false) + 6; }
+            if(rar > 0 && rar < this.hzURar.length) { cx += this.hzChip(g,this.hzT19Ch1,cx,36,String(this.hzURar[rar]),uint(HZ_RAR[rar]),false) + 6; }
             if(steal) { cx += this.hzChip(g,this.hzT19Ch2,cx,36,this.hzLt("STEAL"),HZ_RED,true) + 6; }
             if(contra) { cx += this.hzChip(g,this.hzT19Ch3,cx,36,this.hzLt("CONTRABAND"),HZ_AMB,false,true) + 6; }
             // right label on the chip row; never overlaps the chips (measured), hidden if there is no room
@@ -23169,8 +23248,42 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(stx < 14) { stx = 14; }
                this.hzChip(g,this.hzT19Ch2,stx,15,this.hzLt("STEAL"),HZ_RED,true);
             }
+            // English list layout stays as above. Non-English STEAL labels (zh-cn 偷窃,
+            // de STEHLEN, fr VOLER, pl UKRADNIJ) and large Text Scale can make the
+            // English clamp put STEAL on top of the crate name. Grow the card and
+            // keep a gap; never run this branch for English.
+            var stealDrop:Boolean = false;
+            if(steal && this.hzL10nUsed != null && this.hzL10nUsed != "en" && this.hzL10nUsed.length > 0)
+            {
+               var itemsNeed:Number = Math.max(140, Math.ceil(this.hzTW(this.hzT19HdrR) + 16));
+               nmTf.text = this.hzUC(hdrTxt);
+               var titleNeed:Number = Math.max(40, Math.ceil(this.hzTW(nmTf) + 8));
+               var needW:Number = 14 + titleNeed + 10 + stw + 8 + itemsNeed + 14;
+               if(W < needW) { W = Math.ceil(needW); }
+               this.hzT19HdrR.width = itemsNeed;
+               this.hzT19HdrR.x = W - 14 - itemsNeed;
+               var hroomL:Number = this.hzT19HdrR.x - 14 - stw - 10;
+               if(hroomL < 40) { hroomL = 40; }
+               nmTf.width = hroomL;
+               this.hzFitText(nmTf, this.hzUC(hdrTxt), hroomL);
+               var stxL:Number = 14 + this.hzTW(nmTf) + 10;
+               var stealY:Number = 15;
+               if(stxL + stw > this.hzT19HdrR.x - 4)
+               {
+                  stxL = 14;
+                  stealY = 32;
+                  stealDrop = true;
+                  y0 += 18;
+                  bot = y0 + vis * RH;
+                  fy = bot + 10;
+                  H = hasBtn ? fy + 42 + rowsH + 14 : fy + 30;
+               }
+               this.hzPanel(g,W,H,18,tint,edge);
+               this.hzAccStripe(g,H,HZ_RED);
+               this.hzChip(g,this.hzT19Ch2,stxL,stealY,this.hzLt("STEAL"),HZ_RED,true);
+            }
             var ac:uint = this.hzIconCol(acol);
-            this.hzT19Line(g,42,W,steal);
+            this.hzT19Line(g, stealDrop ? 52 : 42, W, steal);
             i = 0;
             while(i < vis)
             {
@@ -25446,7 +25559,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzQDistStr = "";
          this.hz27ActHas = false;
          this.hz27ActTxt = "";
-         if(this.hzQActive) { this.hzQActive.text = "No active objective"; }
+         if(this.hzQActive) { this.hzQActive.text = this.hzUNoObj; }
          if(this.hzQActiveSub) { this.hzQActiveSub.text = ""; }
       }
 
@@ -25642,7 +25755,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var text:String = active ? String(active.strText) : "";
          var dist:String = this.hz27QActiveDist(active);
-         var show:String = text.length > 0 ? text : "No active objective";
+         var show:String = text.length > 0 ? text : this.hzUNoObj;
          if(this.hzQObjStr != text || this.hzQDistStr != dist)
          {
             this.hzQObjStr = text;
@@ -29172,15 +29285,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz37SaveSubmit() : void
       {
          var nm:String = this.hz37Edit == null ? "" : this.hz37Trim(this.hz42NmSafe(this.hz37Edit));
-         if(nm.length == 0) { this.hz37Msg = "Failed: type a name first"; this.hz37MsgK = "_hz37save"; return; }
-         if(this.hz37ShippedName(nm)) { this.hz37Cf = ""; this.hz37Msg = "Failed: a preset that came with the mod has that name - pick another name"; this.hz37MsgK = "_hz37save"; return; }
+         if(nm.length == 0) { this.hz37Msg = this.hzL("settings.help.preset_need_name", "Failed: type a name first"); this.hz37MsgK = "_hz37save"; return; }
+         if(this.hz37ShippedName(nm)) { this.hz37Cf = ""; this.hz37Msg = this.hzL("settings.help.preset_shipped_name", "Failed: a preset that came with the mod has that name - pick another name"); this.hz37MsgK = "_hz37save"; return; }
          var now:Number = new Date().getTime();
          var taken:Boolean = this.hz37NameTaken(nm);
          if(taken && (this.hz37Cf != "_hz37save" || now - this.hz37CfT > HZ37_CF_MS)) { this.hz37Cf = "_hz37save"; this.hz37CfT = now; return; }
          this.hz37Cf = "";
          var full:String = null;
          try { full = this.hz37FullText(); } catch(err:Error) { full = null; }
-         if(full == null || full.length == 0) { this.hz37Msg = "Failed: could not build the settings text"; this.hz37MsgK = "_hz37save"; return; }
+         if(full == null || full.length == 0) { this.hz37Msg = this.hzL("settings.help.preset_build_fail", "Failed: could not build the settings text"); this.hz37MsgK = "_hz37save"; return; }
          this.hz37Send("save|" + (taken ? "1" : "0") + "|" + nm + "\n" + full,"_hz37save");
          this.hz37SelId = "u:" + this.hz37Slug(nm) + ".ini";
          this.hz37RememberPreset(this.hz37SelId, nm);
@@ -29325,38 +29438,38 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hz37Busy.length > 0 && new Date().getTime() - this.hz37BusyT > HZ37_BUSY_MS)
          {
             this.hz37MsgK = this.hz37Busy;
-            this.hz37Msg = "Failed: no answer from HorizonUI.dll";
+            this.hz37Msg = this.hzL("settings.help.preset_dll_fail", "Failed: no answer from HorizonUI.dll");
             this.hz37Busy = "";
             this.hz37Req = "";
          }
          var n:int = this.hz37Ps.length;
          var p:Object = this.hz37Cur();
          var skip:int = int(this.hz37St.skip);
-         var cnt:String = n + (n == 1 ? " preset" : " presets") + (skip > 0 ? " - " + skip + " skipped (see log)" : "");
+         var cnt:String = n + (n == 1 ? this.hzL("settings.help.preset_one", " preset") : this.hzL("settings.help.preset_many", " presets")) + (skip > 0 ? this.hzL("settings.help.preset_skipped", " - {0} skipped (see log)").split("{0}").join(String(skip)) : "");
          if(p != null)
          {
-            var d:String = String(p.d).length > 0 ? String(p.d) : "No description.";
-            var by:String = String(p.a).length > 0 ? " By " + String(p.a) : "";
-            var ver:String = String(p.v).length > 0 ? (by.length > 0 ? ", version " : " Version ") + String(p.v) : "";
-            var inf:String = d + by + ver + "." + (p.u ? " Saved by you (presets/user)." : " Came with the mod.");
+            var d:String = String(p.d).length > 0 ? String(p.d) : this.hzL("settings.help.preset_no_desc", "No description.");
+            var by:String = String(p.a).length > 0 ? this.hzL("settings.help.preset_by", " By {0}").split("{0}").join(String(p.a)) : "";
+            var ver:String = String(p.v).length > 0 ? (by.length > 0 ? this.hzL("settings.help.preset_ver_by", ", version {0}") : this.hzL("settings.help.preset_ver", " Version {0}")).split("{0}").join(String(p.v)) : "";
+            var inf:String = d + by + ver + "." + (p.u ? this.hzL("settings.help.preset_saved_you", " Saved by you (presets/user).") : this.hzL("settings.help.preset_came_mod", " Came with the mod."));
             // layering rule 5: a preset made for an older version -> its missing (newer) settings use the defaults
             var older:Boolean = this.hz37Older(String(p.v),HZ_VERSION);
-            rows.push({"k":"_hz37pick","l":"PRESET","t":"p","h":"PRESETS","note":this.hz37Note("_hz37pick",older ? "Made for " + String(p.v) + ": new settings use defaults." : cnt),"info":inf,"n13":true});
+            rows.push({"k":"_hz37pick","l":"PRESET","t":"p","h":"PRESETS","note":this.hz37Note("_hz37pick",older ? this.hzL("settings.note._hz37pick_made", "Made for {0}: new settings use defaults.").split("{0}").join(String(p.v)) : cnt),"info":inf,"n13":true});
          }
          else
          {
             var emptyDir:String = this.hz37St.pdir != undefined && String(this.hz37St.pdir).length > 0 ? String(this.hz37St.pdir) : "Data/Interface/HorizonUI/presets/user";
-            rows.push({"k":"_hz37pick","l":"PRESET","t":"p","h":"PRESETS","off":true,"n13":true,"note":"No presets yet: save your own below" + (skip > 0 ? " - " + skip + " skipped (see log)" : ""),"info":"Presets are complete looks for Horizon UI. Saved ones go to " + emptyDir + "; the installer can add Moragar's Choice. Removing a saved preset from this list leaves its file there so you can erase it yourself."});
+            rows.push({"k":"_hz37pick","l":"PRESET","t":"p","h":"PRESETS","off":true,"n13":true,"note":this.hzL("settings.help.preset_empty_note", "No presets yet: save your own below") + (skip > 0 ? this.hzL("settings.help.preset_skipped", " - {0} skipped (see log)").split("{0}").join(String(skip)) : ""),"info":this.hzL("settings.details._hz37pick_empty", "Presets are complete looks for Horizon UI. Saved ones go to {0}; the installer can add Moragar's Choice. Removing a saved preset from this list leaves its file there so you can erase it yourself.").split("{0}").join(emptyDir)});
          }
-         rows.push({"k":"_hz37apply","l":"APPLY SELECTED PRESET","t":"x","btn":"APPLY","off":p == null,"n13":true,"note":this.hz37Note("_hz37apply",null),"info":"Your settings become exactly the defaults plus what the preset sets - anything it does not list goes back to its default. Your settings key, ScreenHeight and debug switches ([Debug]) stay as they are. Applies right away; UNDO LAST PRESET puts your old settings back."});
-         rows.push({"k":"_hz37save","l":"SAVE CURRENT AS PRESET","t":"x","btn":"SAVE","n13":true,"note":this.hz37Note("_hz37save",null),"info":"Saves your current look as a preset in Data/Interface/HorizonUI/presets/user: every setting that differs from the defaults (card positions, sizes, colors, fonts, Comms and Scanner included; not your settings key or ScreenHeight). Type a name with the keyboard; with a controller, confirm the suggested name."});
+         rows.push({"k":"_hz37apply","l":"APPLY SELECTED PRESET","t":"x","btn":"APPLY","off":p == null,"n13":true,"note":this.hz37Note("_hz37apply",null),"info":this.hzL("settings.details._hz37apply", "Your settings become exactly the defaults plus what the preset sets - anything it does not list goes back to its default. Your settings key, ScreenHeight and debug switches ([Debug]) stay as they are. Applies right away; UNDO LAST PRESET puts your old settings back.")});
+         rows.push({"k":"_hz37save","l":"SAVE CURRENT AS PRESET","t":"x","btn":"SAVE","n13":true,"note":this.hz37Note("_hz37save",null),"info":this.hzL("settings.details._hz37save", "Saves your current look as a preset in Data/Interface/HorizonUI/presets/user: every setting that differs from the defaults (card positions, sizes, colors, fonts, Comms and Scanner included; not your settings key or ScreenHeight). Type a name with the keyboard; with a controller, confirm the suggested name.")});
          var delOff:Boolean = p == null || !p.u;
          var presetDir:String = this.hz37St.pdir != undefined && String(this.hz37St.pdir).length > 0 ? String(this.hz37St.pdir) : "Data/Interface/HorizonUI/presets/user";
-         rows.push({"k":"_hz37del","l":"REMOVE FROM LIST","t":"x","btn":"REMOVE","off":delOff,"n13":true,"note":this.hz37Note("_hz37del",p != null && !p.u ? "Presets that came with the mod stay on this list" : null),"info":"Hides the selected preset you saved yourself. The file stays in " + presetDir + " so you can erase it yourself. Presets that came with the mod stay on this list."});
+         rows.push({"k":"_hz37del","l":"REMOVE FROM LIST","t":"x","btn":"REMOVE","off":delOff,"n13":true,"note":this.hz37Note("_hz37del",p != null && !p.u ? this.hzL("settings.note._hz37del_shipped", "Presets that came with the mod stay on this list") : null),"info":this.hzL("settings.details._hz37del", "Hides the selected preset you saved yourself. The file stays in {0} so you can erase it yourself. Presets that came with the mod stay on this list.").split("{0}").join(presetDir)});
          var undo:Boolean = String(this.hz37St.undo) == "1";
-         rows.push({"k":"_hz37undo","l":"UNDO LAST PRESET","t":"x","btn":"UNDO","off":!undo,"n13":true,"note":this.hz37Note("_hz37undo",undo ? null : "Nothing to undo"),"info":"Brings back your settings from just before the last preset was applied (one step)."});
+         rows.push({"k":"_hz37undo","l":"UNDO LAST PRESET","t":"x","btn":"UNDO","off":!undo,"n13":true,"note":this.hz37Note("_hz37undo",undo ? null : this.hzL("settings.note._hz37undo_none", "Nothing to undo")),"info":this.hzL("settings.details._hz37undo", "Brings back your settings from just before the last preset was applied (one step).")});
          var bak:Boolean = String(this.hz37St.bak) == "1";
-         rows.push({"k":"_hz37bak","l":"RESTORE UPDATE BACKUP","t":"x","btn":"RESTORE","h":"SETTINGS FILE","off":!bak,"n13":true,"note":this.hz37Note("_hz37bak",bak ? "Your settings as they were before the last Horizon UI update" : "No backup yet - one is made automatically at the next Horizon UI update"),"info":"Horizon UI copies your settings once each time the mod updates (HorizonUI.user.bak.ini). This puts that copy back and applies it right away."});
+         rows.push({"k":"_hz37bak","l":"RESTORE UPDATE BACKUP","t":"x","btn":"RESTORE","h":"SETTINGS FILE","off":!bak,"n13":true,"note":this.hz37Note("_hz37bak",bak ? this.hzL("settings.note._hz37bak_on", "Your settings as they were before the last Horizon UI update") : this.hzL("settings.note._hz37bak_off", "No backup yet - one is made automatically at the next Horizon UI update")),"info":this.hzL("settings.details._hz37bak", "Horizon UI copies your settings once each time the mod updates (HorizonUI.user.bak.ini). This puts that copy back and applies it right away.")});
          for each(var r:Object in rows) { if(r.note == null) { delete r.note; } }
          return rows;
       }
@@ -29443,7 +29556,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var k:String = String(r.k);
          var cf:Boolean = this.hz37Cf == k;
          var ed:Boolean = k == "_hz37save" && this.hz37Edit != null;
-         var lab:String = cf ? (k == "_hz37save" ? "OVERWRITE" : "CONFIRM") : String(r.btn);
+         var lab:String = cf ? (k == "_hz37save" ? this.hzLt("OVERWRITE") : this.hzLt("CONFIRM")) : String(r.btn);
          var host:Sprite = b;
          var hg:* = g;
          var dim:Boolean = r.off || (this.hz37Busy.length > 0 && this.hz37Busy != k);
@@ -30871,7 +30984,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             i++;
          }
          g.beginFill(HZ_AMB,0.3); g.drawRoundRect(16,yy + 4,(w - 32) * 0.55,10,10,10); g.endFill();
-         this.hzSText(p,"shown instead of TRAITS while a person is picked",16,h - 26,w - 32,13,HZ_LABEL,"left","lbl");
+         this.hzSText(p,this.hzL("hud.arrange.person_traits","shown instead of TRAITS while a person is picked"),16,h - 26,w - 32,13,HZ_LABEL,"left","lbl");
          return [w,h];
       }
       // C (compact) / L (layout, vitals only) / R (reset); true = the key was ARRANGE SCANNER's
@@ -32784,7 +32897,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz43AttT = this.hzT(this.hz43Face,"",-90,120,180,13,"sb","col",0.4,"center",HZ43_ATTN);
          this.hz43AttT.visible = false;
          this.hz43Cards = [];
-         var cn:Array = ["N","NE","E","SE","S","SW","W","NW"];
+         var cn:Array = this.hzCardLoc;
          var ci:int = 0;
          while(ci < cn.length)
          {
@@ -35944,6 +36057,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzsL10nUsed:String = "en";
       private var hzsL10nCjk:Boolean = false;
       private var hzsL10nC:Object = null;   // English chrome -> translated; filled at SetL10n / first lookup
+      private var hzsCardLoc:Array = ["N","NE","E","SE","S","SW","W","NW"];
       // Purpose: cache the HUD localization snapshot on this movie. One Invoke
       // per movie load / language reload. No file I/O. Lookups run at card /
       // panel / speaker build, never on the fade tick.
@@ -35975,6 +36089,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzsFontApply();
             this.hzsL10nCjk = this.hzsL10nUsed == "zh-cn" || this.hzsL10nUsed == "zhhans" || this.hzsL10nUsed == "ja" || this.hzsL10nUsed == "jp";
             this.hzsL10nC = {};
+            this.hzsCardLoc = [
+               this.hzsLk("hud.compass.n", "N"),
+               this.hzsLk("hud.compass.ne", "NE"),
+               this.hzsLk("hud.compass.e", "E"),
+               this.hzsLk("hud.compass.se", "SE"),
+               this.hzsLk("hud.compass.s", "S"),
+               this.hzsLk("hud.compass.sw", "SW"),
+               this.hzsLk("hud.compass.w", "W"),
+               this.hzsLk("hud.compass.nw", "NW")
+            ];
             this.hzsTrC = {};
             this.hzsMNC = {};
             this.hzsMNUnk = null;
@@ -39407,7 +39531,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                }
                if(maj && fade > 0.15)
                {
-                  var lb:String = ["N","NE","E","SE","S","SW","W","NW"][a / 45];
+                  var lb:String = String(this.hzsCardLoc[a / 45]);
                   var big:Boolean = lb.length == 1;
                   this.hzsT(p,lb,xx,cmp ? 17 : 18,big ? 16 : 13,0xFFFFFF,big ? "sb" : "rg",0,"c",(big ? 250 : 170) / 255 * fade);
                }
@@ -40158,6 +40282,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
+
+
 
 
 

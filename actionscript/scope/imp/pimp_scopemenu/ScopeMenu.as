@@ -235,6 +235,9 @@ package
       private static const HZP_O2_CRIT:Number = 0.15;   // = the HUD vitals card critical band (hz26Band 2, hz26WarnCol red)
       private static const HZP_LRG:Boolean = false;
       private static const HZP_LBL:Array = ["HOLD BREATH","HOLDING BREATH","HOLD BREATH","OUT OF BREATH"];   // [2] unused since r2 (bands color the chip)
+      private var hzpL10n:Object = null;
+      private var hzpL10nUsed:String = "en";
+      private var hzpLblLoc:Array = ["HOLD BREATH","HOLDING BREATH","HOLD BREATH","OUT OF BREATH"];
       private var hzpOn:Boolean = true;
       private var hzpReady:Boolean = false;
       private var hzpSub:Boolean = false;
@@ -267,6 +270,84 @@ package
       private var hzpMy:Number = 0;
       private var hzpMw:Number = 120;
 
+      // Purpose: cache the HUD localization snapshot on ScopeMenu. One Invoke
+      // per open / language reload. Labels are resolved here, never as $ tokens.
+      // Inputs: packed #l10n1 table. Outputs: hzpLblLoc. Author: Moragar.
+      public function hzpSetL10n(s:String) : void
+      {
+         try
+         {
+            if(s == null) { return; }
+            var lines:Array = String(s).split("\n");
+            if(lines.length == 0 || String(lines[0]).indexOf("#l10n1") != 0) { return; }
+            var tab:Object = {};
+            var i:int = 1;
+            while(i < lines.length)
+            {
+               var ln:String = String(lines[i]);
+               if(ln.length > 0 && ln.charAt(ln.length - 1) == "\r") { ln = ln.substr(0, ln.length - 1); }
+               var tabAt:int = ln.indexOf("\t");
+               if(tabAt > 0)
+               {
+                  var k:String = ln.substr(0, tabAt);
+                  var v:String = ln.substr(tabAt + 1);
+                  if(k == "used") { this.hzpL10nUsed = v; }
+                  else if(k != "g" && k != "gn" && k != "files" && k != "o") { tab[k] = v; }
+               }
+               i++;
+            }
+            this.hzpL10n = tab;
+            this.hzpLblLoc = [
+               this.hzpLt("HOLD BREATH"),
+               this.hzpLt("HOLDING BREATH"),
+               this.hzpLt("HOLD BREATH"),
+               this.hzpLt("OUT OF BREATH")
+            ];
+            this.hzpSig = "";
+         }
+         catch(err:Error) { }
+      }
+      private function hzpL(key:String, fb:String) : String
+      {
+         if(this.hzpL10n != null)
+         {
+            var v:* = this.hzpL10n[key];
+            if(v != null && String(v).length > 0) { return String(v); }
+         }
+         return fb != null ? fb : key;
+      }
+      private function hzpLt(en:String) : String
+      {
+         if(en == null || en.length == 0) { return en; }
+         var slug:String = "";
+         var i:int = 0;
+         var prev:Boolean = false;
+         while(i < en.length && slug.length < 48)
+         {
+            var code:int = en.charCodeAt(i);
+            var ok:Boolean = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+            if(ok) { slug += en.charAt(i).toLowerCase(); prev = false; }
+            else if(slug.length > 0 && !prev) { slug += "_"; prev = true; }
+            i++;
+         }
+         if(slug.length > 0 && slug.charAt(slug.length - 1) == "_") { slug = slug.substr(0, slug.length - 1); }
+         var v:String = this.hzpL("hud.hud_label." + slug, "");
+         if(v.length == 0) { v = this.hzpL("hud." + slug, ""); }
+         if(v.length == 0) { v = en; }
+         if(v.charAt(0) == "$") { return en; }
+         return v;
+      }
+      private function hzpLblReady() : Boolean
+      {
+         var i:int = 0;
+         while(i < this.hzpLblLoc.length)
+         {
+            var s:String = String(this.hzpLblLoc[i]);
+            if(s == null || s.length == 0 || s.charAt(0) == "$") { return false; }
+            i++;
+         }
+         return true;
+      }
       private function hzpInit() : void
       {
          this.hzpChip = new Sprite();
@@ -275,6 +356,8 @@ package
          this.hzpChip.mouseChildren = false;
          this.hzpChip.visible = false;
          addChild(this.hzpChip);
+         // Hide the vanilla "$Hold Breath" prompt before the first open-animation frame.
+         try { this.hzpHideVan(true); } catch(eHide:Error) { }
          this.addEventListener(Event.ENTER_FRAME,this.hzpTick);
          try { this.HoldBreathButton_mc.addEventListener(ButtonBase.BUTTON_REDRAWN_EVENT,this.hzpRedrawn); } catch(e1:Error) { }
          try { this.hzpFontBegin(); } catch(eFont:Error) { this.hzpFontLib = 0; }
@@ -387,7 +470,7 @@ package
          try { this.hzpHideVan(false); } catch(e1:Error) { }
          try { if(this.HoldBreathButton_mc != null) { this.HoldBreathButton_mc.visible = true; } } catch(e2:Error) { }
          try { if(this.ButtonBackground_mc != null) { this.ButtonBackground_mc.visible = true; } } catch(e3:Error) { }
-         try { if(this.hzpChip != null) { this.hzpChip.visible = false; } } catch(e4:Error) { }
+         try { this.hzpChipHome(); if(this.hzpChip != null) { this.hzpChip.visible = false; } } catch(e4:Error) { }
       }
       private function hzpOnMap(e:FromClientDataEvent) : void
       {
@@ -487,26 +570,36 @@ package
          var b:* = this.HoldBreathButton_mc;
          if(!this.hzpReady || !this.hzpOn || b == null)
          {
-            this.hzpHideVan(false);
+            // While the chip is on and settings are still loading, keep the vanilla
+            // "$Hold Breath" prompt hidden so the open animation never flashes it.
+            if(!this.hzpReady && this.hzpOn) { this.hzpHideVan(true); }
+            else { this.hzpHideVan(false); }
+            this.hzpChipHome();
             if(this.hzpChip) { this.hzpChip.visible = false; }
             return;
          }
          var want:Boolean = true;
          try { want = b.Visible == true; } catch(e2:Error) { want = true; }
          this.hzpHideVan(true);
-         if(!want || b.stage == null) { this.hzpChip.visible = false; return; }
+         if(!want || b.stage == null) { this.hzpChipHome(); this.hzpChip.visible = false; return; }
          var o:Number = this.hzpO2;
          var st:int = this.hzpState(o,now);
          var band:int = this.hzpBand(o);
          var ka:Array = this.hzpKey();
          if(String(ka[0]) != this.hzpKeyTx || ka[1] != this.hzpKeyFace) { this.hzpKeyTx = String(ka[0]); this.hzpKeyFace = ka[1]; }
-         var sig:String = this.hzpKeyTx + "|" + this.hzpKeyFace + "|" + this.hzpS.ChipS + "|" + st + "|" + band + "|" + this.hzpS.AccentColor + "|" + this.hzpS.AccentHex + "|" + this.hzpS.CardOpacity + "|" + this.hzpS.TextScale + "|" + this.hzpS.FontFace + "|" + this.hzpS.HeaderStyle + "|" + this.hzpFontLib;
+         var sig:String = this.hzpKeyTx + "|" + this.hzpKeyFace + "|" + this.hzpS.ChipS + "|" + st + "|" + band + "|" + this.hzpS.AccentColor + "|" + this.hzpS.AccentHex + "|" + this.hzpS.CardOpacity + "|" + this.hzpS.TextScale + "|" + this.hzpS.FontFace + "|" + this.hzpS.HeaderStyle + "|" + this.hzpFontLib + "|" + this.hzpL10nUsed;
          if(sig != this.hzpSig) { this.hzpSig = sig; this.hzpDraw(st,band); }
+         if(!this.hzpLblReady() || (this.hzpKeyTx != null && this.hzpKeyTx.length > 0 && this.hzpKeyTx.charAt(0) == "$"))
+         {
+            this.hzpChipHome();
+            this.hzpChip.visible = false;
+            return;
+         }
          this.hzpBarDraw(st,band,o);
          // where the hidden button sits, at its own (counter-scaled) size
          var r:Rectangle = b.getBounds(this);
          if(r != null && r.width > 1 && r.height > 1) { this.hzpLastX = r.x + r.width / 2; this.hzpLastY = r.y + r.height / 2; }
-         if(isNaN(this.hzpLastX)) { this.hzpChip.visible = false; return; }
+         if(isNaN(this.hzpLastX)) { this.hzpChipHome(); this.hzpChip.visible = false; return; }
          // r2: [Scope] offset (1080p screen units -> this menu's units = x the button's counter-scale) and size
          var cs:Number = Number(this.hzpS.ChipS);
          if(isNaN(cs) || cs <= 0) { cs = 1; }
@@ -524,9 +617,12 @@ package
          if(sh < 1) { sh = 1; }
          if(this.hzpW > 0) { this.hzpChip.scaleX = sw / this.hzpW; }
          if(this.hzpH > 0) { this.hzpChip.scaleY = sh / this.hzpH; }
+         if(this.hzpChip.parent != this) { addChild(this.hzpChip); }
          this.hzpChip.x = Math.round(this.hzpLastX + ox - sw / 2);
          this.hzpChip.y = Math.round(this.hzpLastY + oy - sh / 2);
+         this.hzpKeepOnStage(sw,sh);
          this.hzpUnclip();
+         this.hzpLiftMask();
          if(this.hzpChip.parent == this && getChildIndex(this.hzpChip) != numChildren - 1) { setChildIndex(this.hzpChip,numChildren - 1); }
          this.hzpChip.visible = true;
          if(st == 1 && this.hzpDiag.length == 0) { try { this.hzpSnap(); } catch(eSnap:Error) { this.hzpDiag = "chip bounds error"; } }
@@ -691,7 +787,7 @@ package
          var i:int = 0;
          while(i < HZP_LBL.length)
          {
-            var s:String = this.hzpCase(String(HZP_LBL[i]));
+            var s:String = this.hzpCase(String(this.hzpLblLoc[i]));
             if(seen[s] != 1)
             {
                seen[s] = 1;
@@ -727,11 +823,12 @@ package
          if(isNaN(ltw) || ltw < 1) { ltw = 80; }
          if(isNaN(lth0) || lth0 < 1) { lth0 = 16; }
          var ch:Number = Math.round(32 + (ts - 1) * 20);
-         var lt:TextField = this.hzpT(p,this.hzpCase(String(HZP_LBL[st])),14,st == 3 ? HZP_DIM : HZP_TXT,"sb",0.1);
+         var lt:TextField = this.hzpT(p,this.hzpCase(String(this.hzpLblLoc[st])),14,st == 3 ? HZP_DIM : HZP_TXT,"sb",0.1);
          this.hzpLbl = lt;
          var ownW:Number = this.hzpKeyW(lt);
          if(ownW > ltw) { ltw = ownW; }
          ltw += HZP_LABEX;
+         if(this.hzpL10nUsed != null && this.hzpL10nUsed != "en") { ltw += 16; }
          var lth:Number = lt.height;
          if(lth0 > lth) { lth = lth0; }
          lt.autoSize = TextFieldAutoSize.NONE;
@@ -832,15 +929,21 @@ package
             try { cb = chip.getBounds(d); } catch(eB:Error) { cb = null; }
             if(sr != null && cb != null && cb.width > 0 && cb.height > 0)
             {
+               var nl:Number = sr.x;
+               var nt:Number = sr.y;
                var nr:Number = sr.x + sr.width;
                var nb:Number = sr.y + sr.height;
+               var left:Number = cb.x - HZP_GLOW;
+               var top:Number = cb.y - HZP_GLOW;
                var r:Number = cb.x + cb.width + HZP_GLOW;
                var btm:Number = cb.y + cb.height + HZP_GLOW;
+               if(left < nl) { nl = left; }
+               if(top < nt) { nt = top; }
                if(r > nr) { nr = r; }
                if(btm > nb) { nb = btm; }
-               if(nr > sr.x + sr.width + 0.5 || nb > sr.y + sr.height + 0.5)
+               if(nl < sr.x - 0.5 || nt < sr.y - 0.5 || nr > sr.x + sr.width + 0.5 || nb > sr.y + sr.height + 0.5)
                {
-                  try { d.scrollRect = new Rectangle(sr.x,sr.y,nr - sr.x,nb - sr.y); } catch(eSet:Error) { }
+                  try { d.scrollRect = new Rectangle(nl,nt,nr - nl,nb - nt); } catch(eSet:Error) { }
                }
             }
             try
@@ -859,6 +962,74 @@ package
             d = d.parent;
             n++;
          }
+      }
+      // Put the chip back on ScopeMenu after a mask lift. A chip left on the
+      // stage would stay visible after the scope closes.
+      private function hzpChipHome() : void
+      {
+         if(this.hzpChip == null) { return; }
+         if(this.hzpChip.parent != this) { try { addChild(this.hzpChip); } catch(eH:Error) { } }
+      }
+      // Keep the chip inside the stage so a bottom placement (near Vitals) still shows while aiming.
+      // Uses stage bounds, then converts the correction back into the chip parent's space.
+      private function hzpKeepOnStage(sw:Number, sh:Number) : void
+      {
+         if(this.hzpChip == null || stage == null || this.hzpChip.parent == null) { return; }
+         var br:Rectangle = null;
+         try { br = this.hzpChip.getBounds(stage); } catch(eB:Error) { br = null; }
+         if(br == null) { return; }
+         var dx:Number = 0;
+         var dy:Number = 0;
+         if(br.x < 0) { dx = -br.x; }
+         if(br.y < 0) { dy = -br.y; }
+         if(br.x + br.width > Number(stage.stageWidth)) { dx = Number(stage.stageWidth) - (br.x + br.width); }
+         if(br.y + br.height > Number(stage.stageHeight)) { dy = Number(stage.stageHeight) - (br.y + br.height); }
+         if(dx == 0 && dy == 0) { return; }
+         try
+         {
+            var p0:flash.geom.Point = this.hzpChip.parent.globalToLocal(new flash.geom.Point(br.x, br.y));
+            var p1:flash.geom.Point = this.hzpChip.parent.globalToLocal(new flash.geom.Point(br.x + dx, br.y + dy));
+            this.hzpChip.x += p1.x - p0.x;
+            this.hzpChip.y += p1.y - p0.y;
+         }
+         catch(eK:Error)
+         {
+            this.hzpChip.x += dx;
+            this.hzpChip.y += dy;
+         }
+      }
+      // A round scope mask clips anything outside the reticle. If the chip sits
+      // outside that circle (bottom placement), draw it on the stage instead.
+      private function hzpLiftMask() : void
+      {
+         var chip:Sprite = this.hzpChip;
+         if(chip == null || stage == null) { return; }
+         var d:* = chip.parent;
+         var n:int = 0;
+         var clipped:Boolean = false;
+         while(d != null && n < 6)
+         {
+            var mb:Rectangle = null;
+            var cb:Rectangle = null;
+            try { if(d.mask != null) { mb = d.mask.getBounds(d); } } catch(eM:Error) { mb = null; }
+            try { cb = chip.getBounds(d); } catch(eB:Error) { cb = null; }
+            if(mb != null && cb != null && mb.width > 20 && Math.abs(mb.width - mb.height) < 4)
+            {
+               if(cb.x < mb.x || cb.y < mb.y || cb.x + cb.width > mb.x + mb.width || cb.y + cb.height > mb.y + mb.height) { clipped = true; }
+            }
+            d = d.parent;
+            n++;
+         }
+         if(!clipped) { return; }
+         try
+         {
+            var gp:flash.geom.Point = chip.parent.localToGlobal(new flash.geom.Point(chip.x, chip.y));
+            stage.addChild(chip);
+            var lp:flash.geom.Point = stage.globalToLocal(gp);
+            chip.x = lp.x;
+            chip.y = lp.y;
+         }
+         catch(eL:Error) { }
       }
       // First HOLDING BREATH this movie. trace() does not reach HorizonUI.log, and Debug=0 leaves the movie
       // queue off, so the DLL reads hzpClipDiag and logs it once per session.

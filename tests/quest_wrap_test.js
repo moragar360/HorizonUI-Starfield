@@ -77,7 +77,7 @@ function makeHost(opt) {
 		HZ_Q19_W: constOf("HZ_Q19_W"), HZ_CQ19_W: constOf("HZ_CQ19_W"), HZ_QS_N: 12, HZ_QS_W: 9,
 		HZ_QW_MIN: constOf("HZ_QW_MIN"), HZ_QW_MAX: constOf("HZ_QW_MAX"), HZ_QH_MIN: constOf("HZ_QH_MIN"), HZ_QH_MAX: constOf("HZ_QH_MAX"),
 		hzPerfOn: false, hzTextScale: 1, hzHeaderStyle: 0, hzFontFace: 1, hzFont: "F", hz30Mod: { font: 1 }, hzLsMode: 0, hzLaidOut: true,
-		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27QSubs: [], hz27QL: [], hz27QLD: [], hz27QH: 78,
+		hzQName: "", hzQObjStr: "", hzQDistStr: "", hzUNoObj: "No active objective", hz27QSubs: [], hz27QL: [], hz27QLD: [], hz27QH: 78,
 		hzQW: 380, hzQMaxH: 160, hzQWrap: true, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQDT: "", hz27QLDT: ["", "", ""], hzCQH: 36, hzCQPW: 420, hzCQOMv: false,
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
 		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line

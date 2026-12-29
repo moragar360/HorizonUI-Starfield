@@ -3190,11 +3190,13 @@ namespace HZ
 	constexpr std::uint8_t        kL10nPendComms = 1;
 	constexpr std::uint8_t        kL10nPendDlg = 2;
 	constexpr std::uint8_t        kL10nPendScan = 4;
+	constexpr std::uint8_t        kL10nPendScope = 8;
 	std::atomic<std::uint8_t>     g_l10nPendBits{0};
 	std::atomic<std::uint8_t>     g_l10nPendRetry{0};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendComms{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendDlg{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendScan{nullptr};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendScope{nullptr};
 
 	// Purpose: Data/SFSE/Plugins next to HorizonUI.dll. No user-home path.
 	std::filesystem::path L10nDir()
@@ -3510,6 +3512,8 @@ namespace HZ
 			ClearL10nPend(kL10nPendDlg, g_l10nPendDlg);
 		else if (a_name == "MonocleMenu")
 			ClearL10nPend(kL10nPendScan, g_l10nPendScan);
+		else if (a_name == "ScopeMenu")
+			ClearL10nPend(kL10nPendScope, g_l10nPendScope);
 	}
 
 	// Purpose: HasMember miss / failed Invoke may retry once on the next
@@ -3613,6 +3617,7 @@ namespace HZ
 		try { PushL10nPendOne(a_this, kL10nPendComms, g_l10nPendComms, "HUDMessagesMenu", "hzcSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendDlg, g_l10nPendDlg, "DialogueMenu", "hzdSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendScan, g_l10nPendScan, "MonocleMenu", "hzsSetL10n"); } catch (...) {}
+		try { PushL10nPendOne(a_this, kL10nPendScope, g_l10nPendScope, "ScopeMenu", "hzpSetL10n"); } catch (...) {}
 	}
 
 	// Purpose: push the cached table to every Horizon module movie that is
@@ -3628,6 +3633,7 @@ namespace HZ
 		try { ArmL10nPendOpen("HUDMessagesMenu", kL10nPendComms, g_l10nPendComms); } catch (...) {}
 		try { ArmL10nPendOpen("DialogueMenu", kL10nPendDlg, g_l10nPendDlg); } catch (...) {}
 		try { ArmL10nPendOpen("MonocleMenu", kL10nPendScan, g_l10nPendScan); } catch (...) {}
+		try { ArmL10nPendOpen("ScopeMenu", kL10nPendScope, g_l10nPendScope); } catch (...) {}
 	}
 
 	// Purpose: remember a module movie at MenuMovieCreated so its first
@@ -3648,6 +3654,8 @@ namespace HZ
 			ArmL10nPend(kL10nPendDlg, g_l10nPendDlg, root);
 		else if (a_menu->menuName == "MonocleMenu")
 			ArmL10nPend(kL10nPendScan, g_l10nPendScan, root);
+		else if (a_menu->menuName == "ScopeMenu")
+			ArmL10nPend(kL10nPendScope, g_l10nPendScope, root);
 	}
 
 	// Purpose: job / load thread preload of versionlib and the DLL file

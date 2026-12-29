@@ -109,10 +109,10 @@ for (const [rel, src] of [["horizon_block.as", as], ["hz51_insert.as", insert], 
 }
 expect(/t\.text = txt;/.test(fnText(as, "hzT").body) && /t\.text = txt;/.test(fnText(as, "hzWT").body),
 	"hzT / hzWT set the localized string unchanged");
-expect(/hzCmpCenter\.text = HZ_CARD\[idx\] \+ " \\u00B7 " \+ ds/.test(as),
+expect(/hzCmpCenter\.text = String\(this\.hzCardLoc\[idx\]\) \+ " \\u00B7 " \+ ds/.test(as),
 	"compass ticks use the real middle dot in every family");
 {
-	const i = as.indexOf("this.hzCmpCenter.text = HZ_CARD");
+	const i = as.indexOf("this.hzCmpCenter.text = String(this.hzCardLoc");
 	expect(i >= 0 && as.slice(i, i + 160).indexOf("hzFontText") < 0,
 		"compass heading assign does not walk the string");
 }

@@ -240,7 +240,31 @@
       "xp_toast_size": "AVVISO PE: DIMENSIONE",
       "amber_at_exposure": "AMBRA A ESPOSIZIONE %",
       "red_at_exposure": "ROSSO A ESPOSIZIONE %",
-      "left_to_find_counts": "CONTEGGI «ANCORA DA TROVARE»"
+      "left_to_find_counts": "CONTEGGI «ANCORA DA TROVARE»",
+      "mission_toasts_reaction_cards": "AVVISI MISSIONE E SCHEDE REAZIONE",
+      "global_font_is_in_text": "Il carattere globale è in TESTO.",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "Parametri vitali, bussola, diario missioni e le altre schede HUD.",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 e gli altri caratteri Horizon. Il carattere si sceglie in Aspetto.",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "Croce preferiti Horizon e slot extra 13-24. Spento restituisce il menu al gioco.",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "Righe sottotitoli Horizon. Spento lascia i sottotitoli del gioco.",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "Elenco dialogo Horizon. Spento lascia il menu dialogo del gioco.",
+      "horizon_hand_scanner_panels_signals_and_survey": "Pannelli scanner palmare Horizon, segnali e rilievo.",
+      "hold_breath_chip_while_you_aim_down_a_scope": "Chip trattieni il fiato mentre miri con un mirino.",
+      "message_log_recording_record_on_off_lives_on_the": "Registrazione del registro messaggi. Acceso/spento è nella pagina Registro messaggi.",
+      "install_it_from_the_horizon_ui_installer": "Installalo dal programma di installazione di Horizon UI.",
+      "extended_mode_is_paused_because_another_favorite": "La modalità estesa è in pausa perché è installato un altro componente aggiuntivo dei preferiti. I tasti salvati vengono mantenuti.",
+      "horizon_style_still_works_extended_slots_stay_of": "Lo stile Horizon funziona ancora. Gli slot extra restano spenti finché l'altro componente non viene rimosso.",
+      "horizon_subtitles_are_paused_because_another_add": "I sottotitoli Horizon sono in pausa perché è stato trovato un altro componente aggiuntivo.",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "Usa Horizon per riattivare i menu di Horizon.",
+      "horizon_dialogue_is_paused_because_another_add_o": "Il dialogo Horizon è in pausa perché è stato trovato un altro componente aggiuntivo.",
+      "saved_preference_is_kept": "La preferenza salvata viene mantenuta.",
+      "quick_menu_is_not_installed_the_favorites_cross": "Il menu rapido non è installato. La croce dei preferiti resta quella del gioco. Puoi aggiungere il menu rapido dal programma di installazione di Horizon UI. Le scelte salvate vengono mantenute.",
+      "scanner_is_not_installed_scanner_panels_and_sign": "Lo scanner non è installato. Pannelli e segnali dello scanner non sono disponibili. Puoi aggiungere lo scanner dal programma di installazione di Horizon UI. Le scelte salvate vengono mantenute.",
+      "comms_is_not_installed_mission_toasts_and_reacti": "Comms non è installato. Avvisi missione e schede di reazione non sono disponibili. Puoi aggiungere Comms dal programma di installazione di Horizon UI. Le scelte salvate vengono mantenute.",
+      "notifications_is_not_installed_the_message_log_i": "Le notifiche non sono installate. Il registro messaggi non è disponibile. Puoi aggiungerlo dal programma di installazione di Horizon UI. Le scelte salvate vengono mantenute.",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "Il mirino non è installato. Il riquadro del fiato trattenuto non è disponibile. Puoi aggiungere il mirino dal programma di installazione di Horizon UI. Le scelte salvate vengono mantenute.",
+      "quick_menu_module_not_installed_reinstall_horizo": "Il modulo menu rapido non è installato. Reinstalla Horizon UI e scegli Menu rapido nell installer per usare queste impostazioni.",
+      "another_favorites_add_on_is_installed_horizon_st": "È installato un altro componente aggiuntivo dei preferiti. Lo stile Horizon funziona ancora. Gli slot extra restano spenti finché quel componente non viene rimosso."
     },
     "details": {
       "_qmkeys": "Clicca un chip tasto per assegnarlo. Esc annulla. Backspace o Canc azzera. Un conflitto (un altro slot, il tasto delle impostazioni o un comando del gioco) viene segnalato e ignorato. Le tessere sono gli slot da 13 fino a Numero slot, a capo secondo Slot per riga. Gli slot 1-12 tengono i tasti preferiti del gioco. Se Modalità estesa è spenta o in pausa, la griglia è grigia e i tasti salvati restano.",
@@ -500,7 +524,13 @@
       "ScanMargin": "SEGUI HUD = MARGINE (STILE) Questa impostazione è DISTANZA DAL BORDO.",
       "ScanUnits": "Imposta UNITÀ DI DISTANZA sul tuo HUD. Cambialo qui; l'anteprima live mostra il nuovo valore.",
       "ScanHazardWarn": "Imposta AMBRA A ESPOSIZIONE % sul tuo HUD. Cambialo qui; l'anteprima live mostra il nuovo valore.",
-      "ScanHazardCrit": "Sempre almeno AMBRA + 5. Esposizione: un valore tuta condiviso da tutti i pericoli attivi; il colore mostra la gravità Questa impostazione è ROSSO A ESPOSIZIONE %."
+      "ScanHazardCrit": "Sempre almeno AMBRA + 5. Esposizione: un valore tuta condiviso da tutti i pericoli attivi; il colore mostra la gravità Questa impostazione è ROSSO A ESPOSIZIONE %.",
+      "_hz37apply": "Le impostazioni diventano esattamente i valori predefiniti più ciò che il preset imposta - tutto ciò che non elenca torna al valore predefinito. Tasto impostazioni, ScreenHeight e interruttori di debug ([Debug]) restano. Si applica subito; ANNULLA ULTIMO PRESET ripristina le impostazioni precedenti.",
+      "_hz37save": "Salva l'aspetto attuale come preset in Data/Interface/HorizonUI/presets/user: ogni impostazione diversa dai predefiniti (posizioni, dimensioni, colori, caratteri, Comms e Scanner inclusi; non il tasto impostazioni né ScreenHeight). Digita un nome con la tastiera; con un controller conferma il nome proposto.",
+      "_hz37del": "Nasconde il preset selezionato che hai salvato tu. Il file resta in {0} così puoi cancellarlo tu. I preset arrivati con il mod restano in questo elenco.",
+      "_hz37undo": "Ripristina le impostazioni di subito prima dell'ultimo preset applicato (un passo).",
+      "_hz37bak": "Horizon UI copia le impostazioni una volta a ogni aggiornamento del mod (HorizonUI.user.bak.ini). Questo ripristina quella copia e la applica subito.",
+      "_hz37pick_empty": "I preset sono aspetti completi per Horizon UI. Quelli salvati vanno in {0}; l'installer può aggiungere la Scelta di Moragar. Togliere un preset salvato da questo elenco lascia il file lì così puoi cancellarlo tu."
     },
     "line": {
       "_qmkeys": "Clicca un chip tasto per assegnarlo.",
@@ -845,7 +875,20 @@
       "HideWatchWhileScanning": "Qualsiasi stile orologio. Con BARRA VITA NEMICO, MISURATORE FURTIVITÀ o IMPULSO BORDO attivi, tutto l'angolo orologio si nasconde, anche allarmi e anello nemico; altrimenti icone allarme e anello nemico restano",
       "ScopeHoldBreathChip": "Spento = prompt del gioco. Spostalo in DISPONI SCHEDE",
       "ScopeChipScale": "1.00 = dimensione del prompt del gioco. DISPONI SCHEDE: - / +",
-      "_hz42scrst": "Torna al posto del gioco (X 0, Y 0) e dimensione 1.00"
+      "_hz42scrst": "Torna al posto del gioco (X 0, Y 0) e dimensione 1.00",
+      "ScanFont": "Il carattere globale è in TESTO.",
+      "SubFont": "Il carattere globale è in TESTO.",
+      "DlgFont": "Il carattere globale è in TESTO.",
+      "qm_ext_keys": "Attiva la modalità estesa per assegnare i tasti. I tasti salvati restano.",
+      "qm_style_first": "Attiva prima lo stile Horizon. La modalità estesa resta spenta finché l'aspetto Horizon è spento. La scelta salvata resta.",
+      "char_seconds_event": "Usato solo quando Mostra quando è una scelta evento. Il tempo salvato resta.",
+      "scan_vitals_hidehud": "Usato solo mentre Nascondi HUD Horizon durante la scansione è attivo.",
+      "perf_timing_off": "Attiva prima la temporizzazione prestazioni avanzata. Queste opzioni si spengono con essa.",
+      "_hz37bak_on": "Le tue impostazioni com'erano prima dell'ultimo aggiornamento di Horizon UI",
+      "_hz37bak_off": "Nessun backup ancora - uno viene creato automaticamente al prossimo aggiornamento di Horizon UI",
+      "_hz37del_shipped": "I preset arrivati con il mod restano in questo elenco",
+      "_hz37undo_none": "Niente da annullare",
+      "_hz37pick_made": "Creato per {0}: le nuove impostazioni usano i valori predefiniti."
     },
     "tip": {
       "KeepInDialogue": "Durante una conversazione il gioco cancella ogni sottotitolo a fine riga. Acceso: l'ultima riga resta finché inizia la successiva. Spento: scompare come nel gioco.",
@@ -921,7 +964,21 @@
       "preset_bak_cf": "Sostituisce le impostazioni con il backup dell'aggiornamento. Premi di nuovo (o INVIO) per confermare",
       "scan_rstall_cf": "Riporta ogni impostazione dello scanner al predefinito. Premi di nuovo il pulsante per confermare. Invio non esegue questo ripristino.",
       "qm_clear_cf": "Azzera ogni tasto degli slot extra. Premi di nuovo Azzera tutti i tasti per confermare. Invio non azzera i tasti.",
-      "preset_save_name": "Scrivi un nome - INVIO salva - ESC annulla (con un joypad: conferma il nome suggerito)"
+      "preset_save_name": "Scrivi un nome - INVIO salva - ESC annulla (con un joypad: conferma il nome suggerito)",
+      "preset_one": " preset",
+      "preset_many": " preset",
+      "preset_skipped": " - {0} saltati (vedi registro)",
+      "preset_no_desc": "Nessuna descrizione.",
+      "preset_by": " Di {0}",
+      "preset_ver_by": ", versione {0}",
+      "preset_ver": " Versione {0}",
+      "preset_saved_you": " Salvato da te (presets/user).",
+      "preset_came_mod": " Arrivato con il mod.",
+      "preset_empty_note": "Nessun preset ancora: salva il tuo sotto",
+      "preset_dll_fail": "Non riuscito: nessuna risposta da HorizonUI.dll",
+      "preset_need_name": "Non riuscito: digita prima un nome",
+      "preset_shipped_name": "Non riuscito: un preset arrivato con il mod ha quel nome - scegli un altro nome",
+      "preset_build_fail": "Non riuscito: impossibile creare il testo delle impostazioni"
     }
   },
   "hud": {
@@ -1894,7 +1951,18 @@
       "scope_hold": "MIRINO: TRATTENERE IL RESPIRO",
       "l_shift": "MAIUSC SX",
       "sample_scan": "esempio, non una scansione",
-      "person_scan": "PERSONA  ·  ABILITÀ SOCIALI + TAGLIA"
+      "person_scan": "PERSONA  ·  ABILITÀ SOCIALI + TAGLIA",
+      "person_traits": "mostrato al posto dei TRATTI mentre è selezionata una persona"
+    },
+    "compass": {
+      "n": "N",
+      "ne": "NE",
+      "e": "E",
+      "se": "SE",
+      "s": "S",
+      "sw": "SO",
+      "w": "O",
+      "nw": "NO"
     }
   },
   "qm": {

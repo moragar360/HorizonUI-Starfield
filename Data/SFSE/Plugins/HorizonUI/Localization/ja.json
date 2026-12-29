@@ -241,7 +241,31 @@
       "xp_toast_size": "XP通知：サイズ",
       "amber_at_exposure": "曝露％で琥珀色",
       "red_at_exposure": "曝露％で赤",
-      "left_to_find_counts": "「残り」カウント"
+      "left_to_find_counts": "「残り」カウント",
+      "mission_toasts_reaction_cards": "ミッション通知と反応カード",
+      "global_font_is_in_text": "全体のフォントはテキストにあります。",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "バイタル、コンパス、クエスト追跡、その他の HUD カード。",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 とその他の Horizon 書体。書体は外観で選びます。",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "Horizon のお気に入りクロスと追加スロット 13-24。オフにするとメニューをゲームに戻します。",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "Horizon の字幕行。オフにするとゲームの字幕のままです。",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "Horizon の会話リスト。オフにするとゲームの会話メニューのままです。",
+      "horizon_hand_scanner_panels_signals_and_survey": "Horizon ハンドスキャナーのパネル、信号、調査。",
+      "hold_breath_chip_while_you_aim_down_a_scope": "スコープ照準中の息止めチップ。",
+      "message_log_recording_record_on_off_lives_on_the": "メッセージログの記録。オン/オフはメッセージログのページにあります。",
+      "install_it_from_the_horizon_ui_installer": "Horizon UI のインストーラーから入れてください。",
+      "extended_mode_is_paused_because_another_favorite": "別のお気に入りアドオンが入っているため、拡張モードは一時停止しています。保存したキーはそのまま残ります。",
+      "horizon_style_still_works_extended_slots_stay_of": "Horizon スタイルはそのまま使えます。追加スロットは、もう一方のアドオンを外すまでオフのままです。",
+      "horizon_subtitles_are_paused_because_another_add": "別のアドオンが見つかったため、Horizon の字幕は一時停止しています。",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "Horizon を使う で Horizon 自身のメニューを再びオンにできます。",
+      "horizon_dialogue_is_paused_because_another_add_o": "別のアドオンが見つかったため、Horizon の会話は一時停止しています。",
+      "saved_preference_is_kept": "保存した設定はそのまま残ります。",
+      "quick_menu_is_not_installed_the_favorites_cross": "クイックメニューは入っていません。お気に入りの十字はゲームのままです。Horizon UI のインストーラーから追加できます。保存した選択はそのまま残ります。",
+      "scanner_is_not_installed_scanner_panels_and_sign": "スキャナーは入っていません。スキャナーのパネルと信号は使えません。Horizon UI のインストーラーから追加できます。保存した選択はそのまま残ります。",
+      "comms_is_not_installed_mission_toasts_and_reacti": "通信は入っていません。ミッション通知と反応カードは使えません。Horizon UI のインストーラーから追加できます。保存した選択はそのまま残ります。",
+      "notifications_is_not_installed_the_message_log_i": "通知は入っていません。メッセージログは使えません。Horizon UI のインストーラーから追加できます。保存した選択はそのまま残ります。",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "スコープは入っていません。息止め表示は使えません。Horizon UI のインストーラーから追加できます。保存した選択はそのまま残ります。",
+      "quick_menu_module_not_installed_reinstall_horizo": "クイックメニューモジュールが入っていません。これらの設定を使うには Horizon UI を入れ直し、インストーラーでクイックメニューを選んでください。",
+      "another_favorites_add_on_is_installed_horizon_st": "別のお気に入りアドオンが入っています。Horizon スタイルはそのまま使えます。追加スロットは、そのアドオンを外すまでオフのままです。"
     },
     "details": {
       "_qmkeys": "キーチップをクリックして割り当てます。Escで中止します。BackspaceまたはDeleteで消します。衝突（別のスロット、設定キー、ゲームの操作）は警告して無視します。タイルはスロット13からスロット数までで、1行のスロット数で折り返します。スロット1-12はゲーム本来のお気に入りキーのままです。拡張モードがオフまたは一時停止なら、グリッドは灰色になり、保存したキーは残ります。",
@@ -501,7 +525,13 @@
       "ScanMargin": "HUDに合わせる = 余白（スタイル） この設定は端からの距離です。",
       "ScanUnits": "HUDの距離の単位を設定します。ここで変更すると、ライブプレビューが更新されます。",
       "ScanHazardWarn": "HUDの曝露％で琥珀色を設定します。ここで変更すると、ライブプレビューが更新されます。",
-      "ScanHazardCrit": "常に少なくともアンバー + 5。曝露：作動中の危険すべてで共有するスーツ値。色が深刻さを示します この設定は曝露％で赤です。"
+      "ScanHazardCrit": "常に少なくともアンバー + 5。曝露：作動中の危険すべてで共有するスーツ値。色が深刻さを示します この設定は曝露％で赤です。",
+      "_hz37apply": "設定は初期値にプリセットの内容を足したものになります。載っていない項目は初期値に戻ります。設定キー、ScreenHeight、デバッグスイッチ ([Debug]) はそのままです。すぐに適用されます。直前のプリセットを元に戻すで以前の設定に戻せます。",
+      "_hz37save": "現在の見た目を Data/Interface/HorizonUI/presets/user にプリセットとして保存します。初期値と違う設定すべて (カード位置、サイズ、色、フォント、Comms とスキャナーを含む。設定キーと ScreenHeight は含まない)。キーボードで名前を入力し、コントローラーでは提案された名前を確定します。",
+      "_hz37del": "自分で保存した選択中のプリセットを隠します。ファイルは {0} に残るので、自分で削除できます。MOD 付属のプリセットはこのリストに残ります。",
+      "_hz37undo": "直前に適用したプリセットの前の設定に戻します (1 段階)。",
+      "_hz37bak": "Horizon UI は MOD 更新のたびに設定を一度コピーします (HorizonUI.user.bak.ini)。これはそのコピーを戻してすぐに適用します。",
+      "_hz37pick_empty": "プリセットは Horizon UI の見た目一式です。保存したものは {0} に入ります。インストーラーは Moragar's Choice を追加できます。保存したプリセットをこのリストから外してもファイルは残るので、自分で削除できます。"
     },
     "line": {
       "_qmkeys": "キーチップをクリックして割り当てます。",
@@ -846,7 +876,20 @@
       "HideWatchWhileScanning": "どの時計スタイルでも。敵体力バー、ステルスメーター、縁パルスがオンだと時計の角全体が隠れ、警報と敵リングも隠れます。そうでなければ警報アイコンと敵リングは残ります",
       "ScopeHoldBreathChip": "オフ = ゲームの表示。カード配置で移動できます",
       "ScopeChipScale": "1.00 = ゲームの表示サイズ。カード配置: - / +",
-      "_hz42scrst": "ゲームの位置（X 0, Y 0）とサイズ 1.00 に戻します"
+      "_hz42scrst": "ゲームの位置（X 0, Y 0）とサイズ 1.00 に戻します",
+      "ScanFont": "全体のフォントはテキストにあります。",
+      "SubFont": "全体のフォントはテキストにあります。",
+      "DlgFont": "全体のフォントはテキストにあります。",
+      "qm_ext_keys": "キーを割り当てるには拡張モードをオンにしてください。保存したキーは残ります。",
+      "qm_style_first": "先に Horizon スタイルをオンにしてください。Horizon の見た目がオンになるまで拡張モードはオフのままです。保存した設定は残ります。",
+      "char_seconds_event": "表示条件がイベント選択のときだけ使います。保存した時間は残ります。",
+      "scan_vitals_hidehud": "スキャン中に Horizon HUD を隠すがオンのときだけ使います。",
+      "perf_timing_off": "先に詳細なパフォーマンス計測をオンにしてください。これらはそれと一緒にオフになります。",
+      "_hz37bak_on": "前回の Horizon UI 更新前の設定",
+      "_hz37bak_off": "まだバックアップはありません - 次の Horizon UI 更新で自動作成されます",
+      "_hz37del_shipped": "MOD 付属のプリセットはこのリストに残ります",
+      "_hz37undo_none": "元に戻すものはありません",
+      "_hz37pick_made": "{0} 向け: 新しい設定は初期値を使います。"
     },
     "tip": {
       "KeepInDialogue": "会話中、ゲームは行が終わると字幕を消します。オン：次の行が始まるまで最後の行が残ります。オフ：ゲームと同じく消えます。",
@@ -922,7 +965,21 @@
       "preset_bak_cf": "設定を更新バックアップで置き換えます。もう一度押す（またはEnter）と確定します",
       "scan_rstall_cf": "スキャナーの設定をすべて既定に戻します。確定するにはボタンをもう一度押します。Enterではこのリセットは走りません。",
       "qm_clear_cf": "追加スロットのキーをすべて消します。確定するには、キーをすべて消すをもう一度押します。Enterではキーは消えません。",
-      "preset_save_name": "名前を入力 - Enterで保存 - Escで中止（コントローラーでは、提案された名前を確定）"
+      "preset_save_name": "名前を入力 - Enterで保存 - Escで中止（コントローラーでは、提案された名前を確定）",
+      "preset_one": " 件のプリセット",
+      "preset_many": " 件のプリセット",
+      "preset_skipped": " - {0} 件スキップ (ログを参照)",
+      "preset_no_desc": "説明なし。",
+      "preset_by": " 作者 {0}",
+      "preset_ver_by": "、バージョン {0}",
+      "preset_ver": " バージョン {0}",
+      "preset_saved_you": " あなたが保存 (presets/user)。",
+      "preset_came_mod": " MOD 付属。",
+      "preset_empty_note": "まだプリセットがありません。下で自分のものを保存してください",
+      "preset_dll_fail": "失敗: HorizonUI.dll から応答がありません",
+      "preset_need_name": "失敗: 先に名前を入力してください",
+      "preset_shipped_name": "失敗: MOD 付属のプリセットがその名前です - 別の名前を選んでください",
+      "preset_build_fail": "失敗: 設定テキストを作成できませんでした"
     }
   },
   "hud": {
@@ -1895,7 +1952,18 @@
       "scope_hold": "スコープ: 息を止める",
       "l_shift": "左SHIFT",
       "sample_scan": "見本配置（実スキャンではない）",
-      "person_scan": "人物  ·  社交スキル + 賞金"
+      "person_scan": "人物  ·  社交スキル + 賞金",
+      "person_traits": "人物を選んでいるあいだ、特性の代わりに表示"
+    },
+    "compass": {
+      "n": "北",
+      "ne": "北東",
+      "e": "東",
+      "se": "南東",
+      "s": "南",
+      "sw": "南西",
+      "w": "西",
+      "nw": "北西"
     }
   },
   "qm": {

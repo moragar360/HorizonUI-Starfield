@@ -412,7 +412,7 @@ expect(funcBody(as, "hz27QNoteStart").indexOf("== 1") < 0 && funcBody(as, "hz27Q
 expect(funcBody(as, "hzSessionClear").indexOf('this.hzQStart = ""') >= 0, "a new game drops the previous character's started quest");
 expect(funcBody(as, "hzQListReady").indexOf("dataReady") >= 0 && funcBody(as, "hzQListReady").indexOf("qs.length == 0") >= 0, "a clear requires a ready, non-empty quest list");
 expect(funcBody(as, "hzRefreshVisibility").indexOf("hzQTracked") < 0, "quest visibility stays on the existing settings and the quest-marker bit");
-expect(funcBody(as, "hzSessionClear").indexOf('this.hzQTitle.text = "ACTIVE OBJECTIVE"') >= 0, "a new game writes the same empty-title placeholder");
+expect(funcBody(as, "hzSessionClear").indexOf("this.hzQTitle.text = this.hzUActObj") >= 0, "a new game writes the same empty-title placeholder");
 
 function listReady(e, qs) {
 	if (e == null || e.data == null || !Array.isArray(qs) || qs.length === 0) return false;

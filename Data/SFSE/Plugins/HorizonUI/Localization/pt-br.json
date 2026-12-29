@@ -240,7 +240,31 @@
       "xp_toast_size": "AVISO DE XP: TAMANHO",
       "amber_at_exposure": "ÂMBAR EM EXPOSIÇÃO %",
       "red_at_exposure": "VERMELHO EM EXPOSIÇÃO %",
-      "left_to_find_counts": "CONTAGENS \"FALTA ENCONTRAR\""
+      "left_to_find_counts": "CONTAGENS \"FALTA ENCONTRAR\"",
+      "mission_toasts_reaction_cards": "AVISOS DE MISSÃO E CARTÕES DE REAÇÃO",
+      "global_font_is_in_text": "A fonte global fica em TEXTO.",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "Sinais vitais, bússola, rastreador de missões e os outros cartões do HUD.",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 e as outras fontes Horizon. A fonte é escolhida em Aparência.",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "Cruz de favoritos Horizon e espaços extras 13-24. Desligado devolve o menu ao jogo.",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "Linhas de legendas Horizon. Desligado deixa as legendas do jogo.",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "Lista de diálogo Horizon. Desligado deixa o menu de diálogo do jogo.",
+      "horizon_hand_scanner_panels_signals_and_survey": "Painéis do scanner de mão Horizon, sinais e levantamento.",
+      "hold_breath_chip_while_you_aim_down_a_scope": "Chip de prender a respiração enquanto você mira com uma luneta.",
+      "message_log_recording_record_on_off_lives_on_the": "Gravação do registro de mensagens. Ligar/desligar fica na página Registro de mensagens.",
+      "install_it_from_the_horizon_ui_installer": "Instale pelo instalador do Horizon UI.",
+      "extended_mode_is_paused_because_another_favorite": "O modo estendido está pausado porque outro complemento de favoritos está instalado. As teclas salvas são mantidas.",
+      "horizon_style_still_works_extended_slots_stay_of": "O estilo Horizon continua funcionando. Os espaços extras ficam desligados até o outro complemento ser removido.",
+      "horizon_subtitles_are_paused_because_another_add": "As legendas do Horizon estão pausadas porque outro complemento foi encontrado.",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "Use Horizon para religar os menus do próprio Horizon.",
+      "horizon_dialogue_is_paused_because_another_add_o": "O diálogo do Horizon está pausado porque outro complemento foi encontrado.",
+      "saved_preference_is_kept": "A preferência salva é mantida.",
+      "quick_menu_is_not_installed_the_favorites_cross": "O menu rápido não está instalado. A cruz de favoritos continua a do jogo. Você pode adicionar o menu rápido pelo instalador do Horizon UI. As escolhas salvas são mantidas.",
+      "scanner_is_not_installed_scanner_panels_and_sign": "O scanner não está instalado. Painéis e sinais do scanner ficam indisponíveis. Você pode adicionar o scanner pelo instalador do Horizon UI. As escolhas salvas são mantidas.",
+      "comms_is_not_installed_mission_toasts_and_reacti": "Comms não está instalado. Avisos de missão e cartões de reação ficam indisponíveis. Você pode adicionar Comms pelo instalador do Horizon UI. As escolhas salvas são mantidas.",
+      "notifications_is_not_installed_the_message_log_i": "As notificações não estão instaladas. O registro de mensagens fica indisponível. Você pode adicioná-lo pelo instalador do Horizon UI. As escolhas salvas são mantidas.",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "A mira não está instalada. O indicador de prender a respiração fica indisponível. Você pode adicionar a mira pelo instalador do Horizon UI. As escolhas salvas são mantidas.",
+      "quick_menu_module_not_installed_reinstall_horizo": "O módulo de menu rápido não está instalado. Reinstale o Horizon UI e escolha Menu rápido no instalador para usar estas configurações.",
+      "another_favorites_add_on_is_installed_horizon_st": "Outro complemento de favoritos está instalado. O estilo Horizon continua funcionando. Os espaços extras ficam desligados até esse complemento ser removido."
     },
     "details": {
       "_qmkeys": "Clique num selo de tecla para atribuir. Esc cancela. Backspace ou Delete limpa. Um conflito (outro espaço, a tecla das configurações ou um controle do jogo) é avisado e ignorado. Os blocos são os espaços 13 até o Número de espaços, quebrados por Espaços por linha. Os espaços 1-12 mantêm as teclas de favorito do próprio jogo. Se o Modo estendido estiver desligado ou pausado, a grade fica cinza e as teclas salvas são mantidas.",
@@ -500,7 +524,13 @@
       "ScanMargin": "SEGUIR HUD = MARGEM (ESTILO) Esta opção é DISTÂNCIA DA BORDA.",
       "ScanUnits": "Define UNIDADES DE DISTÂNCIA no seu HUD. Altere aqui; a prévia ao vivo mostra o novo valor.",
       "ScanHazardWarn": "Define ÂMBAR EM EXPOSIÇÃO % no seu HUD. Altere aqui; a prévia ao vivo mostra o novo valor.",
-      "ScanHazardCrit": "Sempre pelo menos ÂMBAR + 5. Exposição: um valor do traje compartilhado por todos os perigos ativos; a cor mostra a gravidade Esta opção é VERMELHO EM EXPOSIÇÃO %."
+      "ScanHazardCrit": "Sempre pelo menos ÂMBAR + 5. Exposição: um valor do traje compartilhado por todos os perigos ativos; a cor mostra a gravidade Esta opção é VERMELHO EM EXPOSIÇÃO %.",
+      "_hz37apply": "Suas configurações passam a ser exatamente os padrões mais o que o preset define - o que ele não lista volta ao padrão. Sua tecla de configurações, ScreenHeight e interruptores de depuração ([Debug]) permanecem. Aplica na hora; DESFAZER ÚLTIMO PRESET devolve suas configurações anteriores.",
+      "_hz37save": "Salva o visual atual como preset em Data/Interface/HorizonUI/presets/user: cada configuração diferente dos padrões (posições, tamanhos, cores, fontes, Comms e Scanner incluídos; não a tecla de configurações nem ScreenHeight). Digite um nome no teclado; com um controle, confirme o nome sugerido.",
+      "_hz37del": "Oculta o preset selecionado que você mesmo salvou. O arquivo permanece em {0} para você apagá-lo. Presets que vieram com o mod permanecem nesta lista.",
+      "_hz37undo": "Devolve suas configurações de imediatamente antes do último preset aplicado (um passo).",
+      "_hz37bak": "O Horizon UI copia suas configurações uma vez a cada atualização do mod (HorizonUI.user.bak.ini). Isto restaura essa cópia e a aplica na hora.",
+      "_hz37pick_empty": "Presets são visuais completos do Horizon UI. Os salvos vão para {0}; o instalador pode adicionar a Escolha do Moragar. Remover um preset salvo desta lista deixa o arquivo lá para você apagá-lo."
     },
     "line": {
       "_qmkeys": "Clique num selo de tecla para atribuir.",
@@ -845,7 +875,20 @@
       "HideWatchWhileScanning": "Qualquer estilo de relógio. Com BARRA DE VIDA INIMIGA, MEDIDOR DE FURTIVIDADE ou PULSO DE BORDA ligados, o canto inteiro do relógio some, alertas e anel inimigo também; senão os ícones de alerta e o anel inimigo ficam",
       "ScopeHoldBreathChip": "Desligado = aviso do jogo. Mova-o em ORGANIZAR CARTÕES",
       "ScopeChipScale": "1.00 = tamanho do aviso do jogo. ORGANIZAR CARTÕES: - / +",
-      "_hz42scrst": "Volta ao lugar do jogo (X 0, Y 0) e tamanho 1.00"
+      "_hz42scrst": "Volta ao lugar do jogo (X 0, Y 0) e tamanho 1.00",
+      "ScanFont": "A fonte global fica em TEXTO.",
+      "SubFont": "A fonte global fica em TEXTO.",
+      "DlgFont": "A fonte global fica em TEXTO.",
+      "qm_ext_keys": "Ative o modo estendido para vincular teclas. As teclas salvas são mantidas.",
+      "qm_style_first": "Ative primeiro o estilo Horizon. O modo estendido fica desligado até o visual Horizon estar ligado. A preferência salva é mantida.",
+      "char_seconds_event": "Usado só quando Mostrar quando é uma escolha de evento. O tempo salvo é mantido.",
+      "scan_vitals_hidehud": "Usado só enquanto Ocultar HUD Horizon ao escanear está ligado.",
+      "perf_timing_off": "Ative primeiro a temporização avançada de desempenho. Estas opções desligam com ela.",
+      "_hz37bak_on": "Suas configurações como estavam antes da última atualização do Horizon UI",
+      "_hz37bak_off": "Ainda não há backup - um é criado automaticamente na próxima atualização do Horizon UI",
+      "_hz37del_shipped": "Presets que vieram com o mod permanecem nesta lista",
+      "_hz37undo_none": "Nada para desfazer",
+      "_hz37pick_made": "Feito para {0}: configurações novas usam os padrões."
     },
     "tip": {
       "KeepInDialogue": "Durante uma conversa o jogo apaga cada legenda quando a linha termina. Ligado: a última linha fica até a próxima começar. Desligado: some como no jogo.",
@@ -921,7 +964,21 @@
       "preset_bak_cf": "Substitui os seus ajustes pela cópia da atualização. Pressione de novo (ou ENTER) para confirmar",
       "scan_rstall_cf": "Volta todos os ajustes do escâner ao padrão. Pressione o botão de novo para confirmar. Enter não executa esta redefinição.",
       "qm_clear_cf": "Limpa todas as teclas dos espaços extras. Pressione Limpar todas as teclas de novo para confirmar. Enter não limpa as teclas.",
-      "preset_save_name": "Digite um nome - ENTER salva - ESC cancela (com um controle: confirme o nome sugerido)"
+      "preset_save_name": "Digite um nome - ENTER salva - ESC cancela (com um controle: confirme o nome sugerido)",
+      "preset_one": " preset",
+      "preset_many": " presets",
+      "preset_skipped": " - {0} ignorados (veja o registro)",
+      "preset_no_desc": "Sem descrição.",
+      "preset_by": " Por {0}",
+      "preset_ver_by": ", versão {0}",
+      "preset_ver": " Versão {0}",
+      "preset_saved_you": " Salvo por você (presets/user).",
+      "preset_came_mod": " Veio com o mod.",
+      "preset_empty_note": "Ainda não há presets: salve o seu abaixo",
+      "preset_dll_fail": "Falhou: sem resposta de HorizonUI.dll",
+      "preset_need_name": "Falhou: digite um nome primeiro",
+      "preset_shipped_name": "Falhou: um preset que veio com o mod tem esse nome - escolha outro nome",
+      "preset_build_fail": "Falhou: não foi possível montar o texto das configurações"
     }
   },
   "hud": {
@@ -1894,7 +1951,18 @@
       "scope_hold": "MIRA: PRENDER A RESPIRAÇÃO",
       "l_shift": "SHIFT ESQ",
       "sample_scan": "exemplo, não um exame ao vivo",
-      "person_scan": "PESSOA  ·  HABILIDADES SOCIAIS + RECOMPENSA"
+      "person_scan": "PESSOA  ·  HABILIDADES SOCIAIS + RECOMPENSA",
+      "person_traits": "mostrado no lugar de TRAÇOS enquanto uma pessoa está selecionada"
+    },
+    "compass": {
+      "n": "N",
+      "ne": "NE",
+      "e": "L",
+      "se": "SE",
+      "s": "S",
+      "sw": "SO",
+      "w": "O",
+      "nw": "NO"
     }
   },
   "qm": {

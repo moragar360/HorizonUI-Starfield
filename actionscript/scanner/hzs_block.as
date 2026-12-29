@@ -148,6 +148,7 @@
       private var hzsL10nUsed:String = "en";
       private var hzsL10nCjk:Boolean = false;
       private var hzsL10nC:Object = null;   // English chrome -> translated; filled at SetL10n / first lookup
+      private var hzsCardLoc:Array = ["N","NE","E","SE","S","SW","W","NW"];
       // Purpose: cache the HUD localization snapshot on this movie. One Invoke
       // per movie load / language reload. No file I/O. Lookups run at card /
       // panel / speaker build, never on the fade tick.
@@ -179,6 +180,16 @@
             this.hzsFontApply();
             this.hzsL10nCjk = this.hzsL10nUsed == "zh-cn" || this.hzsL10nUsed == "zhhans" || this.hzsL10nUsed == "ja" || this.hzsL10nUsed == "jp";
             this.hzsL10nC = {};
+            this.hzsCardLoc = [
+               this.hzsLk("hud.compass.n", "N"),
+               this.hzsLk("hud.compass.ne", "NE"),
+               this.hzsLk("hud.compass.e", "E"),
+               this.hzsLk("hud.compass.se", "SE"),
+               this.hzsLk("hud.compass.s", "S"),
+               this.hzsLk("hud.compass.sw", "SW"),
+               this.hzsLk("hud.compass.w", "W"),
+               this.hzsLk("hud.compass.nw", "NW")
+            ];
             this.hzsTrC = {};
             this.hzsMNC = {};
             this.hzsMNUnk = null;
@@ -3611,7 +3622,7 @@
                }
                if(maj && fade > 0.15)
                {
-                  var lb:String = ["N","NE","E","SE","S","SW","W","NW"][a / 45];
+                  var lb:String = String(this.hzsCardLoc[a / 45]);
                   var big:Boolean = lb.length == 1;
                   this.hzsT(p,lb,xx,cmp ? 17 : 18,big ? 16 : 13,0xFFFFFF,big ? "sb" : "rg",0,"c",(big ? 250 : 170) / 255 * fade);
                }

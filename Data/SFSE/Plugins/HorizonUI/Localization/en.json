@@ -240,7 +240,31 @@
       "xp_toast_size": "XP TOAST: SIZE",
       "amber_at_exposure": "AMBER AT EXPOSURE %",
       "red_at_exposure": "RED AT EXPOSURE %",
-      "left_to_find_counts": "\"LEFT TO FIND\" COUNTS"
+      "left_to_find_counts": "\"LEFT TO FIND\" COUNTS",
+      "mission_toasts_reaction_cards": "MISSION TOASTS & REACTION CARDS",
+      "global_font_is_in_text": "Global font is in TEXT.",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "Vitals, compass, quest tracker, and the other HUD cards.",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 and the other Horizon typefaces. Face is chosen under Appearance.",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "Horizon favorites cross and extra slots 13-24. Off hands the menu back to the game.",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "Horizon subtitle lines. Off leaves the game's subtitles.",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "Horizon dialogue list. Off leaves the game's dialogue menu.",
+      "horizon_hand_scanner_panels_signals_and_survey": "Horizon hand scanner panels, signals, and survey.",
+      "hold_breath_chip_while_you_aim_down_a_scope": "Hold-breath chip while you aim down a scope.",
+      "message_log_recording_record_on_off_lives_on_the": "Message Log recording. Record on/off lives on the Message Log page.",
+      "install_it_from_the_horizon_ui_installer": "Install it from the Horizon UI installer.",
+      "extended_mode_is_paused_because_another_favorite": "Extended Mode is paused because another favorites add-on is installed. Saved keys are kept.",
+      "horizon_style_still_works_extended_slots_stay_of": "Horizon style still works. Extended slots stay off until the other add-on is removed.",
+      "horizon_subtitles_are_paused_because_another_add": "Horizon subtitles are paused because another add-on was found.",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "Use Horizon to turn Horizon's own menus back on.",
+      "horizon_dialogue_is_paused_because_another_add_o": "Horizon dialogue is paused because another add-on was found.",
+      "saved_preference_is_kept": "Saved preference is kept.",
+      "quick_menu_is_not_installed_the_favorites_cross": "Quick Menu is not installed. The favorites cross stays the game's. You can add Quick Menu from the Horizon UI installer. Saved choices are kept.",
+      "scanner_is_not_installed_scanner_panels_and_sign": "Scanner is not installed. Scanner panels and signals are unavailable. You can add Scanner from the Horizon UI installer. Saved choices are kept.",
+      "comms_is_not_installed_mission_toasts_and_reacti": "Comms is not installed. Mission toasts and reaction cards are unavailable. You can add Comms from the Horizon UI installer. Saved choices are kept.",
+      "notifications_is_not_installed_the_message_log_i": "Notifications is not installed. The Message Log is unavailable. You can add it from the Horizon UI installer. Saved choices are kept.",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "Scope is not installed. The hold-breath chip is unavailable. You can add Scope from the Horizon UI installer. Saved choices are kept.",
+      "quick_menu_module_not_installed_reinstall_horizo": "Quick Menu module not installed. Reinstall Horizon UI and pick Quick Menu in the installer to use these settings.",
+      "another_favorites_add_on_is_installed_horizon_st": "Another favorites add-on is installed. Horizon Style still works. Extended slots stay off until that add-on is removed."
     },
     "details": {
       "_qmkeys": "Click a key chip to bind. Esc cancels. Backspace or Delete clears. A clash (another slot, the settings key, or a game control) is warned and ignored. Tiles are slots 13 through Slot Count, wrapped by Slots per Row. Slots 1-12 keep the game's own favorite keys. If Extended Mode is off or paused, the grid is grayed and saved keys are kept.",
@@ -500,7 +524,13 @@
       "ScanMargin": "FOLLOW HUD = MARGIN (STYLE) This setting is edge distance.",
       "ScanUnits": "Sets distance units on your HUD. Change it here; the live preview updates with the new value.",
       "ScanHazardWarn": "Sets amber at exposure % on your HUD. Change it here; the live preview updates with the new value.",
-      "ScanHazardCrit": "Always at least AMBER + 5. Exposure: one suit value shared by all active hazards; the color shows the severity This setting is red at exposure %."
+      "ScanHazardCrit": "Always at least AMBER + 5. Exposure: one suit value shared by all active hazards; the color shows the severity This setting is red at exposure %.",
+      "_hz37apply": "Your settings become exactly the defaults plus what the preset sets - anything it does not list goes back to its default. Your settings key, ScreenHeight and debug switches ([Debug]) stay as they are. Applies right away; UNDO LAST PRESET puts your old settings back.",
+      "_hz37save": "Saves your current look as a preset in Data/Interface/HorizonUI/presets/user: every setting that differs from the defaults (card positions, sizes, colors, fonts, Comms and Scanner included; not your settings key or ScreenHeight). Type a name with the keyboard; with a controller, confirm the suggested name.",
+      "_hz37del": "Hides the selected preset you saved yourself. The file stays in {0} so you can erase it yourself. Presets that came with the mod stay on this list.",
+      "_hz37undo": "Brings back your settings from just before the last preset was applied (one step).",
+      "_hz37bak": "Horizon UI copies your settings once each time the mod updates (HorizonUI.user.bak.ini). This puts that copy back and applies it right away.",
+      "_hz37pick_empty": "Presets are complete looks for Horizon UI. Saved ones go to {0}; the installer can add Moragar's Choice. Removing a saved preset from this list leaves its file there so you can erase it yourself."
     },
     "line": {
       "_qmkeys": "Click a key chip to bind.",
@@ -845,7 +875,20 @@
       "HideWatchWhileScanning": "Any watch style. With ENEMY HEALTH BAR, STEALTH METER or EDGE PULSE on, the whole watch corner hides, alerts and enemy ring too; else the alert icons and enemy ring stay",
       "ScopeHoldBreathChip": "Off = the game's own prompt. Move it in ARRANGE CARDS",
       "ScopeChipScale": "1.00 = the game's prompt size. ARRANGE CARDS: - / +",
-      "_hz42scrst": "Back to the game's spot (X 0, Y 0) and size 1.00"
+      "_hz42scrst": "Back to the game's spot (X 0, Y 0) and size 1.00",
+      "ScanFont": "Global font is in TEXT.",
+      "SubFont": "Global font is in TEXT.",
+      "DlgFont": "Global font is in TEXT.",
+      "qm_ext_keys": "Turn on Extended Mode to bind keys. Saved keys are kept.",
+      "qm_style_first": "Turn on Horizon Style first. Extended Mode stays off until the Horizon look is on. Saved preference is kept.",
+      "char_seconds_event": "Used only when Show when is an event choice. Your saved time is kept.",
+      "scan_vitals_hidehud": "Only used while Hide Horizon HUD while scanning is on.",
+      "perf_timing_off": "Turn on Advanced Performance Timing first. These turn off with it.",
+      "_hz37bak_on": "Your settings as they were before the last Horizon UI update",
+      "_hz37bak_off": "No backup yet - one is made automatically at the next Horizon UI update",
+      "_hz37del_shipped": "Presets that came with the mod stay on this list",
+      "_hz37undo_none": "Nothing to undo",
+      "_hz37pick_made": "Made for {0}: new settings use defaults."
     },
     "tip": {
       "KeepInDialogue": "During a conversation the game clears each subtitle when the line ends. On: the last line stays on screen until the next line starts. Off: it disappears like the game's.",
@@ -921,7 +964,21 @@
       "preset_bak_cf": "Replaces your settings with the update backup. Press again (or ENTER) to confirm",
       "scan_rstall_cf": "Puts every scanner setting back to its default. Press the button again to confirm. Enter does not run this reset.",
       "qm_clear_cf": "Clears every extra-slot key. Press Clear all keys again to confirm. Enter does not clear keys.",
-      "preset_save_name": "Type a name - ENTER saves - ESC cancels (with a controller: confirm the suggested name)"
+      "preset_save_name": "Type a name - ENTER saves - ESC cancels (with a controller: confirm the suggested name)",
+      "preset_one": " preset",
+      "preset_many": " presets",
+      "preset_skipped": " - {0} skipped (see log)",
+      "preset_no_desc": "No description.",
+      "preset_by": " By {0}",
+      "preset_ver_by": ", version {0}",
+      "preset_ver": " Version {0}",
+      "preset_saved_you": " Saved by you (presets/user).",
+      "preset_came_mod": " Came with the mod.",
+      "preset_empty_note": "No presets yet: save your own below",
+      "preset_dll_fail": "Failed: no answer from HorizonUI.dll",
+      "preset_need_name": "Failed: type a name first",
+      "preset_shipped_name": "Failed: a preset that came with the mod has that name - pick another name",
+      "preset_build_fail": "Failed: could not build the settings text"
     }
   },
   "hud": {
@@ -1894,7 +1951,18 @@
       "scope_hold": "SCOPE: HOLD BREATH",
       "l_shift": "L-SHIFT",
       "sample_scan": "sample layout, not a live scan",
-      "person_scan": "PERSON  ·  SOCIAL SKILLS + BOUNTY"
+      "person_scan": "PERSON  ·  SOCIAL SKILLS + BOUNTY",
+      "person_traits": "shown instead of TRAITS while a person is picked"
+    },
+    "compass": {
+      "n": "N",
+      "ne": "NE",
+      "e": "E",
+      "se": "SE",
+      "s": "S",
+      "sw": "SW",
+      "w": "W",
+      "nw": "NW"
     }
   },
   "qm": {

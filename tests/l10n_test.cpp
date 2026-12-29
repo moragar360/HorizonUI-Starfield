@@ -347,8 +347,8 @@ int main()
 		"language change refreshes HUD chrome once, not per tick");
 	Expect(Has(cpp, "PushL10nFavorites") && Has(qm, "function hzqSetL10n"),
 		"FavoritesMenu gets its own l10n push on open");
-	Expect(Has(cpp, "hzcSetL10n") && Has(cpp, "hzdSetL10n") && Has(cpp, "hzsSetL10n"),
-		"Comms, Dialogue, and Scanner movies get the same l10n payload");
+	Expect(Has(cpp, "hzcSetL10n") && Has(cpp, "hzdSetL10n") && Has(cpp, "hzsSetL10n") && Has(cpp, "hzpSetL10n"),
+		"Comms, Dialogue, Scanner, and Scope movies get the same l10n payload");
 	Expect(Has(cpp, "PushL10nModules") && Has(cpp, "PushL10nForMenu"),
 		"module movies are pushed on language apply and on menu open");
 	{

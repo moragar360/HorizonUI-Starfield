@@ -616,8 +616,8 @@ for (let i = 0; i < scopeFiles.length; i++) {
 	expect(body.indexOf("private static const HZP_LABEX:Number = 32;") >= 0, rel + " label slot is slightly longer");
 	expect(body.indexOf("ltw += HZP_LABEX;") >= 0, rel + " adds label headroom");
 	expect(body.indexOf("private function hzpUnclip()") >= 0, rel + " clears a parent clip");
-	expect(body.indexOf("new Rectangle(sr.x,sr.y,nr - sr.x,nb - sr.y)") >= 0, rel + " grows a scrollRect on the right and bottom");
-	expect(body.indexOf("var nl:Number") < 0, rel + " does not move a scrollRect");
+	expect(body.indexOf("new Rectangle(nl,nt,nr - nl,nb - nt)") >= 0, rel + " grows a scrollRect so a bottom or edge chip stays inside");
+	expect(body.indexOf("if(top < nt) { nt = top; }") >= 0, rel + " grows a scrollRect upward when the chip sits near the top");
 	expect(body.indexOf("public function hzpClipDiag() : String") >= 0, rel + " exposes the clip line");
 	expect(body.indexOf("chip.getBounds(stage)") >= 0, rel + " records chip bounds on the stage");
 	expect(body.indexOf("label textWidth=") >= 0, rel + " records the label textWidth");

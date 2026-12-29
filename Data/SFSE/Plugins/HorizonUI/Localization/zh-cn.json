@@ -242,7 +242,31 @@
       "xp_toast_size": "经验提示：大小",
       "amber_at_exposure": "暴露达到 % 时变琥珀",
       "red_at_exposure": "暴露达到 % 时变红",
-      "left_to_find_counts": "“尚待发现”计数"
+      "left_to_find_counts": "“尚待发现”计数",
+      "mission_toasts_reaction_cards": "任务提示与反应卡片",
+      "global_font_is_in_text": "全局字体在文本中。",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "生命、罗盘、任务追踪以及其他 HUD 卡片。",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 以及其他地平线字体。字体在外观中选择。",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "地平线收藏十字和额外栏位 13-24。关闭后把菜单交还游戏。",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "地平线字幕行。关闭后使用游戏字幕。",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "地平线对话列表。关闭后使用游戏对话菜单。",
+      "horizon_hand_scanner_panels_signals_and_survey": "地平线手持扫描仪面板、信号和勘测。",
+      "hold_breath_chip_while_you_aim_down_a_scope": "瞄准镜瞄准时的屏息提示条。",
+      "message_log_recording_record_on_off_lives_on_the": "消息记录。开关在消息记录页面。",
+      "install_it_from_the_horizon_ui_installer": "请用 Horizon UI 安装程序安装。",
+      "extended_mode_is_paused_because_another_favorite": "因为安装了另一个收藏附加组件，扩展模式已暂停。已保存的按键会保留。",
+      "horizon_style_still_works_extended_slots_stay_of": "Horizon 样式仍可使用。在移除另一个附加组件之前，扩展栏位保持关闭。",
+      "horizon_subtitles_are_paused_because_another_add": "因为发现了另一个附加组件，Horizon 字幕已暂停。",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "使用 Horizon 可重新打开 Horizon 自己的菜单。",
+      "horizon_dialogue_is_paused_because_another_add_o": "因为发现了另一个附加组件，Horizon 对话已暂停。",
+      "saved_preference_is_kept": "已保存的偏好会保留。",
+      "quick_menu_is_not_installed_the_favorites_cross": "快捷菜单未安装。收藏十字仍使用游戏原样。可用 Horizon UI 安装程序添加快捷菜单。已保存的选择会保留。",
+      "scanner_is_not_installed_scanner_panels_and_sign": "扫描仪未安装。扫描仪面板和信号不可用。可用 Horizon UI 安装程序添加扫描仪。已保存的选择会保留。",
+      "comms_is_not_installed_mission_toasts_and_reacti": "通讯未安装。任务提示和反应卡片不可用。可用 Horizon UI 安装程序添加通讯。已保存的选择会保留。",
+      "notifications_is_not_installed_the_message_log_i": "通知未安装。消息记录不可用。可用 Horizon UI 安装程序添加。已保存的选择会保留。",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "瞄准镜未安装。屏息提示条不可用。可用 Horizon UI 安装程序添加瞄准镜。已保存的选择会保留。",
+      "quick_menu_module_not_installed_reinstall_horizo": "快捷菜单模块未安装。请重新安装 Horizon UI，并在安装程序中选择快捷菜单，才能使用这些设置。",
+      "another_favorites_add_on_is_installed_horizon_st": "已安装另一个收藏附加组件。Horizon 样式仍可使用。在移除该附加组件之前，扩展栏位保持关闭。"
     },
     "details": {
       "_qmkeys": "点击按键芯片进行绑定。Esc 取消。退格或 Delete 清除。冲突（其他槽位、设置键或游戏操作）会提示并忽略。格子是槽位 13 到槽位数，按每行槽位数换行。槽位 1-12 保留游戏自身的收藏键。若扩展模式关闭或暂停，网格会变灰，已保存的按键仍保留。",
@@ -502,7 +526,13 @@
       "ScanMargin": "跟随 HUD = 边距（样式） 此设置为边缘距离。",
       "ScanUnits": "设置 HUD 上的距离单位。在此更改后，实时预览会显示新值。",
       "ScanHazardWarn": "设置 HUD 上的暴露达到 % 时变琥珀。在此更改后，实时预览会显示新值。",
-      "ScanHazardCrit": "始终至少为琥珀 + 5。暴露：所有生效危害共用一个宇航服数值；颜色表示严重程度 此设置为暴露达到 % 时变红。"
+      "ScanHazardCrit": "始终至少为琥珀 + 5。暴露：所有生效危害共用一个宇航服数值；颜色表示严重程度 此设置为暴露达到 % 时变红。",
+      "_hz37apply": "你的设置会变成默认值加上预设所设的内容 - 未列出的项目会回到默认。设置键、ScreenHeight 和调试开关 ([Debug]) 保持不变。立即生效；撤销上次预设可恢复旧设置。",
+      "_hz37save": "把当前外观保存为预设，位置 Data/Interface/HorizonUI/presets/user：所有与默认不同的设置（含卡片位置、大小、颜色、字体、通讯和扫描仪；不含设置键和 ScreenHeight）。用键盘输入名称；用手柄时确认建议名称。",
+      "_hz37del": "隐藏你自己保存的所选预设。文件仍留在 {0}，你可以自行删除。模组自带的预设会留在此列表。",
+      "_hz37undo": "恢复到上次应用预设之前的设置（一步）。",
+      "_hz37bak": "地平线 UI 在每次模组更新时复制一次你的设置 (HorizonUI.user.bak.ini)。这会还原该副本并立即应用。",
+      "_hz37pick_empty": "预设是地平线 UI 的完整外观。保存的预设放在 {0}；安装程序可以加入 Moragar 的选择。从此列表移除已保存的预设后，文件仍留在那里，你可以自行删除。"
     },
     "line": {
       "_qmkeys": "点击按键芯片进行绑定。",
@@ -847,7 +877,20 @@
       "HideWatchWhileScanning": "任意手表样式。开启敌人生命条、潜行计量或边缘脉冲时，整个手表角落会隐藏，警报和敌人环也会隐藏；否则警报图标和敌人环仍保留",
       "ScopeHoldBreathChip": "关闭 = 使用游戏提示。可在排列卡片中移动",
       "ScopeChipScale": "1.00 = 游戏提示大小。排列卡片：- / +",
-      "_hz42scrst": "回到游戏位置（X 0, Y 0）和大小 1.00"
+      "_hz42scrst": "回到游戏位置（X 0, Y 0）和大小 1.00",
+      "ScanFont": "全局字体在文本中。",
+      "SubFont": "全局字体在文本中。",
+      "DlgFont": "全局字体在文本中。",
+      "qm_ext_keys": "打开扩展模式才能绑定按键。已保存的按键会保留。",
+      "qm_style_first": "请先打开地平线风格。在地平线外观打开之前，扩展模式保持关闭。已保存的选择会保留。",
+      "char_seconds_event": "仅在显示时机为事件选项时使用。已保存的时间会保留。",
+      "scan_vitals_hidehud": "仅在扫描时隐藏地平线 HUD 打开时使用。",
+      "perf_timing_off": "请先打开高级性能计时。这些功能会随它一起关闭。",
+      "_hz37bak_on": "上次地平线 UI 更新前的设置",
+      "_hz37bak_off": "还没有备份 - 下次地平线 UI 更新时会自动创建",
+      "_hz37del_shipped": "模组自带的预设会留在此列表",
+      "_hz37undo_none": "没有可撤销的内容",
+      "_hz37pick_made": "为 {0} 制作：新设置使用默认值。"
     },
     "tip": {
       "KeepInDialogue": "对话中，游戏会在该行结束时清除字幕。开启：最后一行会留到下一行开始。关闭：像游戏一样消失。",
@@ -923,7 +966,21 @@
       "preset_bak_cf": "用更新备份替换你的设置。再按一次（或 ENTER）确认",
       "scan_rstall_cf": "把全部扫描仪设置恢复默认。再按一次按钮确认。Enter 不会执行这次重置。",
       "qm_clear_cf": "清除全部额外槽按键。再按一次“清除全部按键”确认。Enter 不会清除。",
-      "preset_save_name": "输入名称 - ENTER 保存 - ESC 取消（手柄：确认建议名称）"
+      "preset_save_name": "输入名称 - ENTER 保存 - ESC 取消（手柄：确认建议名称）",
+      "preset_one": " 个预设",
+      "preset_many": " 个预设",
+      "preset_skipped": " - 已跳过 {0}（见日志）",
+      "preset_no_desc": "无描述。",
+      "preset_by": " 作者 {0}",
+      "preset_ver_by": "，版本 {0}",
+      "preset_ver": " 版本 {0}",
+      "preset_saved_you": " 由你保存 (presets/user)。",
+      "preset_came_mod": " 模组自带。",
+      "preset_empty_note": "还没有预设：请在下方保存你自己的",
+      "preset_dll_fail": "失败：HorizonUI.dll 没有响应",
+      "preset_need_name": "失败：请先输入名称",
+      "preset_shipped_name": "失败：模组自带的预设已使用该名称 - 请换一个名称",
+      "preset_build_fail": "失败：无法生成设置文本"
     }
   },
   "hud": {
@@ -1896,7 +1953,18 @@
       "scope_hold": "瞄准镜：屏息",
       "l_shift": "左SHIFT",
       "sample_scan": "示例布局，不是实时扫描",
-      "person_scan": "人物  ·  社交技能 + 赏金"
+      "person_scan": "人物  ·  社交技能 + 赏金",
+      "person_traits": "选中人物时显示此内容，代替特质"
+    },
+    "compass": {
+      "n": "北",
+      "ne": "东北",
+      "e": "东",
+      "se": "东南",
+      "s": "南",
+      "sw": "西南",
+      "w": "西",
+      "nw": "西北"
     }
   },
   "qm": {

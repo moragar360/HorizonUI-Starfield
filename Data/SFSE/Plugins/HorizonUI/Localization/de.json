@@ -229,7 +229,31 @@
       "xp_toast_size": "EP-HINWEIS: GRÖSSE",
       "amber_at_exposure": "GELB AB BELASTUNG %",
       "red_at_exposure": "ROT AB BELASTUNG %",
-      "left_to_find_counts": "ZÄHLER „NOCH ZU FINDEN“"
+      "left_to_find_counts": "ZÄHLER „NOCH ZU FINDEN“",
+      "mission_toasts_reaction_cards": "MISSIONSHINWEISE UND REAKTIONSKARTEN",
+      "global_font_is_in_text": "Die globale Schrift steht unter TEXT.",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "Vitalwerte, Kompass, Questverfolgung und die anderen HUD-Karten.",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 und die anderen Horizon-Schriften. Die Schrift wird unter Erscheinungsbild gewählt.",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "Horizon-Favoritenkreuz und Extra-Plätze 13-24. Aus gibt das Menü an das Spiel zurück.",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "Horizon-Untertitelzeilen. Aus lässt die Untertitel des Spiels.",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "Horizon-Dialogliste. Aus lässt das Dialogmenü des Spiels.",
+      "horizon_hand_scanner_panels_signals_and_survey": "Horizon-Handscanner-Felder, Signale und Vermessung.",
+      "hold_breath_chip_while_you_aim_down_a_scope": "Atem-anhalten-Chip, während Sie durch ein Visier zielen.",
+      "message_log_recording_record_on_off_lives_on_the": "Nachrichtenprotokoll-Aufzeichnung. Ein/Aus steht auf der Seite Nachrichtenprotokoll.",
+      "install_it_from_the_horizon_ui_installer": "Installieren Sie es über den Horizon-UI-Installer.",
+      "extended_mode_is_paused_because_another_favorite": "Der erweiterte Modus ist pausiert, weil ein anderes Favoriten-Add-on installiert ist. Gespeicherte Tasten bleiben erhalten.",
+      "horizon_style_still_works_extended_slots_stay_of": "Der Horizon-Stil funktioniert weiter. Extra-Slots bleiben aus, bis das andere Add-on entfernt ist.",
+      "horizon_subtitles_are_paused_because_another_add": "Horizon-Untertitel sind pausiert, weil ein anderes Add-on gefunden wurde.",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "Nutzen Sie Horizon, um die eigenen Horizon-Menüs wieder einzuschalten.",
+      "horizon_dialogue_is_paused_because_another_add_o": "Der Horizon-Dialog ist pausiert, weil ein anderes Add-on gefunden wurde.",
+      "saved_preference_is_kept": "Die gespeicherte Einstellung bleibt erhalten.",
+      "quick_menu_is_not_installed_the_favorites_cross": "Das Schnellmenü ist nicht installiert. Das Favoritenkreuz bleibt das des Spiels. Sie können das Schnellmenü über den Horizon-UI-Installer hinzufügen. Gespeicherte Einstellungen bleiben erhalten.",
+      "scanner_is_not_installed_scanner_panels_and_sign": "Der Scanner ist nicht installiert. Scanner-Felder und Signale sind nicht verfügbar. Sie können den Scanner über den Horizon-UI-Installer hinzufügen. Gespeicherte Einstellungen bleiben erhalten.",
+      "comms_is_not_installed_mission_toasts_and_reacti": "Comms ist nicht installiert. Missionshinweise und Reaktionskarten sind nicht verfügbar. Sie können Comms über den Horizon-UI-Installer hinzufügen. Gespeicherte Einstellungen bleiben erhalten.",
+      "notifications_is_not_installed_the_message_log_i": "Benachrichtigungen sind nicht installiert. Das Nachrichtenprotokoll ist nicht verfügbar. Sie können es über den Horizon-UI-Installer hinzufügen. Gespeicherte Einstellungen bleiben erhalten.",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "Das Zielfernrohr ist nicht installiert. Die Atemanhalte-Anzeige ist nicht verfügbar. Sie können das Zielfernrohr über den Horizon-UI-Installer hinzufügen. Gespeicherte Einstellungen bleiben erhalten.",
+      "quick_menu_module_not_installed_reinstall_horizo": "Das Schnellmenü-Modul ist nicht installiert. Installieren Sie Horizon UI neu und wählen Sie Schnellmenü im Installer, um diese Einstellungen zu nutzen.",
+      "another_favorites_add_on_is_installed_horizon_st": "Ein anderes Favoriten-Add-on ist installiert. Der Horizon-Stil funktioniert weiter. Extra-Slots bleiben aus, bis dieses Add-on entfernt ist."
     },
     "details": {
       "_qmkeys": "Klicke auf einen Tasten-Chip zum Belegen. Esc bricht ab. Rücktaste oder Entf löscht. Ein Konflikt (anderer Platz, Einstellungen-Taste oder Spielsteuerung) wird gewarnt und ignoriert. Die Kacheln sind die Plätze 13 bis Platzanzahl, umgebrochen nach Plätzen pro Reihe. Die Plätze 1-12 behalten die Favoritentasten des Spiels. Ist der erweiterte Modus aus oder pausiert, ist das Raster ausgegraut und gespeicherte Tasten bleiben.",
@@ -489,7 +513,13 @@
       "ScanMargin": "HUD FOLGEN = RAND (STIL) Diese Einstellung ist RANDABSTAND.",
       "ScanUnits": "Stellt ENTFERNUNGSEINHEITEN auf deinem HUD ein. Hier ändern; die Live-Vorschau zeigt den neuen Wert.",
       "ScanHazardWarn": "Stellt GELB AB BELASTUNG % auf deinem HUD ein. Hier ändern; die Live-Vorschau zeigt den neuen Wert.",
-      "ScanHazardCrit": "Immer mindestens BERNSTEIN + 5. Belastung: ein Anzugwert für alle aktiven Gefahren; die Farbe zeigt die Schwere Diese Einstellung ist ROT AB BELASTUNG %."
+      "ScanHazardCrit": "Immer mindestens BERNSTEIN + 5. Belastung: ein Anzugwert für alle aktiven Gefahren; die Farbe zeigt die Schwere Diese Einstellung ist ROT AB BELASTUNG %.",
+      "_hz37apply": "Ihre Einstellungen werden genau die Standardwerte plus das, was die Vorlage setzt - alles, was sie nicht nennt, geht auf den Standard zurück. Einstellungstaste, ScreenHeight und Debug-Schalter ([Debug]) bleiben. Wirkt sofort; LETZTE VORLAGE RÜCKGÄNGIG stellt die alten Einstellungen wieder her.",
+      "_hz37save": "Speichert Ihr aktuelles Aussehen als Vorlage in Data/Interface/HorizonUI/presets/user: jede Einstellung, die vom Standard abweicht (Kartenpositionen, Größen, Farben, Schriften, Comms und Scanner inklusive; nicht Ihre Einstellungstaste oder ScreenHeight). Namen mit der Tastatur eingeben; mit einem Controller den vorgeschlagenen Namen bestätigen.",
+      "_hz37del": "Blendet die gewählte Vorlage aus, die Sie selbst gespeichert haben. Die Datei bleibt in {0}, damit Sie sie selbst löschen können. Vorlagen, die mit dem Mod kamen, bleiben auf dieser Liste.",
+      "_hz37undo": "Stellt Ihre Einstellungen von unmittelbar vor der letzten Vorlage wieder her (ein Schritt).",
+      "_hz37bak": "Horizon UI kopiert Ihre Einstellungen einmal bei jedem Mod-Update (HorizonUI.user.bak.ini). Dies stellt diese Kopie wieder her und wendet sie sofort an.",
+      "_hz37pick_empty": "Vorlagen sind komplette Looks für Horizon UI. Gespeicherte gehen nach {0}; der Installer kann Moragars Wahl hinzufügen. Eine gespeicherte Vorlage von dieser Liste zu entfernen lässt die Datei dort, damit Sie sie selbst löschen können."
     },
     "line": {
       "_qmkeys": "Klicke auf einen Tasten-Chip zum Belegen.",
@@ -834,7 +864,20 @@
       "HideWatchWhileScanning": "Jeder Uhrstil. Mit GEGNER-LEBENSLEISTE, SCHLEICHANZEIGE oder RANDPULS an verschwindet die ganze Uhrenecke, auch Alarme und Gegnerring; sonst bleiben Alarmsymbole und Gegnerring",
       "ScopeHoldBreathChip": "Aus = Hinweis des Spiels. In KARTEN ANORDNEN verschieben",
       "ScopeChipScale": "1.00 = Größe des Spielhinweises. KARTEN ANORDNEN: - / +",
-      "_hz42scrst": "Zurück zum Platz des Spiels (X 0, Y 0) und Größe 1.00"
+      "_hz42scrst": "Zurück zum Platz des Spiels (X 0, Y 0) und Größe 1.00",
+      "ScanFont": "Die globale Schrift steht unter TEXT.",
+      "SubFont": "Die globale Schrift steht unter TEXT.",
+      "DlgFont": "Die globale Schrift steht unter TEXT.",
+      "qm_ext_keys": "Erweiterten Modus einschalten, um Tasten zu belegen. Gespeicherte Tasten bleiben erhalten.",
+      "qm_style_first": "Zuerst Horizon-Stil einschalten. Der erweiterte Modus bleibt aus, bis das Horizon-Aussehen an ist. Die gespeicherte Wahl bleibt erhalten.",
+      "char_seconds_event": "Nur verwendet, wenn Anzeigen bei eine Ereigniswahl ist. Die gespeicherte Zeit bleibt erhalten.",
+      "scan_vitals_hidehud": "Nur verwendet, solange Horizon-HUD beim Scannen ausblenden an ist.",
+      "perf_timing_off": "Zuerst erweiterte Leistungszeitmessung einschalten. Diese Optionen gehen mit ihr aus.",
+      "_hz37bak_on": "Ihre Einstellungen, wie sie vor dem letzten Horizon-UI-Update waren",
+      "_hz37bak_off": "Noch keine Sicherung - eine wird beim nächsten Horizon-UI-Update automatisch erstellt",
+      "_hz37del_shipped": "Vorlagen, die mit dem Mod kamen, bleiben auf dieser Liste",
+      "_hz37undo_none": "Nichts rückgängig zu machen",
+      "_hz37pick_made": "Erstellt für {0}: neue Einstellungen nutzen Standardwerte."
     },
     "tip": {
       "KeepInDialogue": "Im Gespräch löscht das Spiel jeden Untertitel, wenn die Zeile endet. An: die letzte Zeile bleibt, bis die nächste beginnt. Aus: sie verschwindet wie beim Spiel.",
@@ -910,7 +953,21 @@
       "preset_bak_cf": "Ersetzt deine Einstellungen durch die Update-Sicherung. Erneut drücken (oder ENTER) zum Bestätigen",
       "scan_rstall_cf": "Setzt alle Scanner-Einstellungen zurück. Zum Bestätigen die Schaltfläche erneut drücken. Enter führt dieses Zurücksetzen nicht aus.",
       "qm_clear_cf": "Löscht alle Tastenbelegungen der Zusatzplätze. Zum Bestätigen erneut Alle Tasten löschen drücken. Enter löscht keine Belegungen.",
-      "preset_save_name": "Namen eingeben - ENTER speichert - ESC bricht ab (mit Controller: vorgeschlagenen Namen bestätigen)"
+      "preset_save_name": "Namen eingeben - ENTER speichert - ESC bricht ab (mit Controller: vorgeschlagenen Namen bestätigen)",
+      "preset_one": " Vorlage",
+      "preset_many": " Vorlagen",
+      "preset_skipped": " - {0} übersprungen (siehe Protokoll)",
+      "preset_no_desc": "Keine Beschreibung.",
+      "preset_by": " Von {0}",
+      "preset_ver_by": ", Version {0}",
+      "preset_ver": " Version {0}",
+      "preset_saved_you": " Von Ihnen gespeichert (presets/user).",
+      "preset_came_mod": " Kam mit dem Mod.",
+      "preset_empty_note": "Noch keine Vorlagen: speichern Sie unten Ihre eigene",
+      "preset_dll_fail": "Fehlgeschlagen: keine Antwort von HorizonUI.dll",
+      "preset_need_name": "Fehlgeschlagen: zuerst einen Namen eingeben",
+      "preset_shipped_name": "Fehlgeschlagen: eine mit dem Mod gelieferte Vorlage hat diesen Namen - anderen Namen wählen",
+      "preset_build_fail": "Fehlgeschlagen: Einstellungstext konnte nicht erstellt werden"
     }
   },
   "hud": {
@@ -1883,7 +1940,18 @@
       "scope_hold": "ZIELFERNROHR: ATEM ANHALTEN",
       "l_shift": "L-SHIFT",
       "sample_scan": "Beispiel-Layout, kein Live-Scan",
-      "person_scan": "PERSON  ·  SOZIALE FÄHIGKEITEN + KOPFGELD"
+      "person_scan": "PERSON  ·  SOZIALE FÄHIGKEITEN + KOPFGELD",
+      "person_traits": "wird statt MERKMALE gezeigt, solange eine Person gewählt ist"
+    },
+    "compass": {
+      "n": "N",
+      "ne": "NO",
+      "e": "O",
+      "se": "SO",
+      "s": "S",
+      "sw": "SW",
+      "w": "W",
+      "nw": "NW"
     }
   },
   "qm": {

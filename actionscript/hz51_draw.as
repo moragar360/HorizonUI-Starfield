@@ -544,8 +544,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var h:Number = 76;
          var warn:uint = 0xE8B84A;
-         var paused:Boolean = r.warn === true || String(r.badge).indexOf("PAUSED") == 0;
-         var inst:Boolean = String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0;
+         var paused:Boolean = r.warn === true || r.modPaused === true || String(r.badge).indexOf("PAUSED") == 0;
+         var inst:Boolean = r.modInst === true || (String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0);
          var edge:uint = paused ? warn : (inst ? acc : uint(T.line));
          g.beginFill(uint(T.tile),Number(T.tia)); g.drawRoundRect(x0,y,boxW,h,HZ51_BOX_R,HZ51_BOX_R); g.endFill();
          if(inst) { g.beginFill(acc,0.07); g.drawRoundRect(x0,y,boxW,h,HZ51_BOX_R,HZ51_BOX_R); g.endFill(); }
@@ -1577,14 +1577,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hz51PvModule(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, r:Object) : void
       {
-         var on:Boolean = r != null && r.swk != undefined ? this.hz51On(String(r.swk)) : (r != null && String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0 && String(r.badge).indexOf("DISABLED") < 0);
+         var on:Boolean = r != null && r.swk != undefined ? this.hz51On(String(r.swk)) : (r != null && (r.modOn === true || (String(r.badge).indexOf("INSTALLED") == 0 && String(r.badge).indexOf("NOT") < 0 && String(r.badge).indexOf("DISABLED") < 0)));
          var lab:String = r != null && r.l != undefined ? String(r.l) : "MODULE";
          g.beginFill(on ? acc : uint(T.tile),on ? 0.16 : 0.5);
          g.drawRoundRect(x + 12,y + 28,w - 24,40,HZ51_BOX_R,HZ51_BOX_R);
          g.endFill();
          this.hz34Ring(b,x + 12,y + 28,w - 24,40,HZ51_BOX_R,on ? acc : uint(T.mut),0.6,1);
          this.hz51T(b,lab,x + w / 2,y + 34,w - 32,10,"bd",uint(T.txt),0.4,"center");
-         this.hz51T(b,on ? "HORIZON ON" : "STATUS",x + w / 2,y + 50,w - 32,8,"sb",on ? acc : uint(T.mut),0.8,"center");
+         this.hz51T(b,this.hzLt(on ? "HORIZON ON" : "STATUS"),x + w / 2,y + 50,w - 32,8,"sb",on ? acc : uint(T.mut),0.8,"center");
       }
       private function hz51PvCard(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {

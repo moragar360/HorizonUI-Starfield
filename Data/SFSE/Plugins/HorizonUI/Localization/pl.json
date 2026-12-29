@@ -240,7 +240,31 @@
       "xp_toast_size": "POWIADOMIENIE PD",
       "amber_at_exposure": "BURSZTYN PRZY EKSPOZYCJI %",
       "red_at_exposure": "CZERWIEŃ PRZY EKSPOZYCJI %",
-      "left_to_find_counts": "LICZNIKI „POZOSTAŁO DO ZNALEZIENIA”"
+      "left_to_find_counts": "LICZNIKI „POZOSTAŁO DO ZNALEZIENIA”",
+      "mission_toasts_reaction_cards": "POWIADOMIENIA MISJI I KARTY REAKCJI",
+      "global_font_is_in_text": "Czcionka globalna jest w TEKST.",
+      "vitals_compass_quest_tracker_and_the_other_hud_c": "Parametry życiowe, kompas, śledzenie zadań i pozostałe karty HUD.",
+      "exo_2_and_the_other_horizon_typefaces_face_is_ch": "Exo 2 i pozostałe kroje Horizon. Krój wybiera się w Wyglądzie.",
+      "horizon_favorites_cross_and_extra_slots_13_24_of": "Krzyż ulubionych Horizon i dodatkowe miejsca 13-24. Wyłączenie oddaje menu grze.",
+      "horizon_subtitle_lines_off_leaves_the_game_s_sub": "Linie napisów Horizon. Wyłączenie zostawia napisy gry.",
+      "horizon_dialogue_list_off_leaves_the_game_s_dial": "Lista dialogu Horizon. Wyłączenie zostawia menu dialogu gry.",
+      "horizon_hand_scanner_panels_signals_and_survey": "Panele skanera ręcznego Horizon, sygnały i pomiary.",
+      "hold_breath_chip_while_you_aim_down_a_scope": "Znacznik wstrzymania oddechu podczas celowania przez lunetę.",
+      "message_log_recording_record_on_off_lives_on_the": "Nagrywanie dziennika komunikatów. Włącz/wyłącz jest na stronie Dziennik komunikatów.",
+      "install_it_from_the_horizon_ui_installer": "Zainstaluj to z instalatora Horizon UI.",
+      "extended_mode_is_paused_because_another_favorite": "Tryb rozszerzony jest wstrzymany, bo zainstalowano inny dodatek ulubionych. Zapisane klawisze zostają zachowane.",
+      "horizon_style_still_works_extended_slots_stay_of": "Styl Horizon nadal działa. Dodatkowe sloty zostają wyłączone, dopóki drugi dodatek nie zostanie usunięty.",
+      "horizon_subtitles_are_paused_because_another_add": "Napisy Horizon są wstrzymane, bo znaleziono inny dodatek.",
+      "use_horizon_to_turn_horizon_s_own_menus_back_on": "Użyj Horizon, aby ponownie włączyć menu Horizon.",
+      "horizon_dialogue_is_paused_because_another_add_o": "Dialog Horizon jest wstrzymany, bo znaleziono inny dodatek.",
+      "saved_preference_is_kept": "Zapisane ustawienie zostaje zachowane.",
+      "quick_menu_is_not_installed_the_favorites_cross": "Szybkie menu nie jest zainstalowane. Krzyż ulubionych zostaje taki jak w grze. Możesz dodać szybkie menu z instalatora Horizon UI. Zapisane wybory zostają zachowane.",
+      "scanner_is_not_installed_scanner_panels_and_sign": "Skaner nie jest zainstalowany. Panele i sygnały skanera są niedostępne. Możesz dodać skaner z instalatora Horizon UI. Zapisane wybory zostają zachowane.",
+      "comms_is_not_installed_mission_toasts_and_reacti": "Łączność nie jest zainstalowana. Powiadomienia misji i karty reakcji są niedostępne. Możesz dodać łączność z instalatora Horizon UI. Zapisane wybory zostają zachowane.",
+      "notifications_is_not_installed_the_message_log_i": "Powiadomienia nie są zainstalowane. Dziennik wiadomości jest niedostępny. Możesz go dodać z instalatora Horizon UI. Zapisane wybory zostają zachowane.",
+      "scope_is_not_installed_the_hold_breath_chip_is_u": "Celownik nie jest zainstalowany. Wskaźnik wstrzymania oddechu jest niedostępny. Możesz dodać celownik z instalatora Horizon UI. Zapisane wybory zostają zachowane.",
+      "quick_menu_module_not_installed_reinstall_horizo": "Moduł szybkiego menu nie jest zainstalowany. Zainstaluj ponownie Horizon UI i wybierz Szybkie menu w instalatorze, aby używać tych ustawień.",
+      "another_favorites_add_on_is_installed_horizon_st": "Zainstalowano inny dodatek ulubionych. Styl Horizon nadal działa. Dodatkowe sloty zostają wyłączone, dopóki ten dodatek nie zostanie usunięty."
     },
     "details": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać. Esc anuluje. Backspace lub Delete czyści. Konflikt (inny slot, klawisz ustawień albo sterowanie gry) wywołuje ostrzeżenie i jest ignorowany. Kafelki to sloty 13 do Liczby slotów, zawijane według Slotów w rzędzie. Sloty 1-12 zostają przy klawiszach ulubionych gry. Jeśli tryb rozszerzony jest wył. lub wstrzymany, siatka jest szara, a zapisane klawisze zostają.",
@@ -500,7 +524,13 @@
       "ScanMargin": "ZA HUD = MARGINES (STYL) To ustawienie to DYSTANS KRAWĘDZI.",
       "ScanUnits": "Ustawia JEDNOSTKI DYSTANSU na HUD. Zmień tutaj; podgląd na żywo pokaże nową wartość.",
       "ScanHazardWarn": "Ustawia BURSZTYN PRZY EKSPOZYCJI % na HUD. Zmień tutaj; podgląd na żywo pokaże nową wartość.",
-      "ScanHazardCrit": "Zawsze co najmniej BURSZTYN + 5. Narażenie: jedna wartość skafandra wspólna dla wszystkich aktywnych zagrożeń; kolor pokazuje nasilenie To ustawienie to CZERWIEŃ PRZY EKSPOZYCJI %."
+      "ScanHazardCrit": "Zawsze co najmniej BURSZTYN + 5. Narażenie: jedna wartość skafandra wspólna dla wszystkich aktywnych zagrożeń; kolor pokazuje nasilenie To ustawienie to CZERWIEŃ PRZY EKSPOZYCJI %.",
+      "_hz37apply": "Ustawienia stają się dokładnie wartościami domyślnymi plus tym, co ustawia preset - wszystko, czego nie wymienia, wraca do wartości domyślnej. Klawisz ustawień, ScreenHeight i przełączniki debugowania ([Debug]) zostają. Działa od razu; COFNIJ OSTATNI PRESET przywraca poprzednie ustawienia.",
+      "_hz37save": "Zapisuje obecny wygląd jako preset w Data/Interface/HorizonUI/presets/user: każde ustawienie różne od domyślnych (pozycje kart, rozmiary, kolory, czcionki, Comms i Skaner włącznie; bez klawisza ustawień i ScreenHeight). Wpisz nazwę z klawiatury; na kontrolerze potwierdź proponowaną nazwę.",
+      "_hz37del": "Ukrywa wybrany preset, który sam zapisałeś. Plik zostaje w {0}, żebyś mógł go sam usunąć. Presety dołączone do moda zostają na tej liście.",
+      "_hz37undo": "Przywraca ustawienia sprzed ostatniego zastosowanego presetu (jeden krok).",
+      "_hz37bak": "Horizon UI kopiuje ustawienia raz przy każdej aktualizacji moda (HorizonUI.user.bak.ini). To przywraca tę kopię i stosuje ją od razu.",
+      "_hz37pick_empty": "Presety to pełne wyglądy Horizon UI. Zapisane trafiają do {0}; instalator może dodać Wybór Moragara. Usunięcie zapisanego presetu z tej listy zostawia plik, żebyś mógł go sam usunąć."
     },
     "line": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać.",
@@ -845,7 +875,20 @@
       "HideWatchWhileScanning": "Dowolny styl zegarka. Przy włączonym PASKU ZDROWIA WROGA, MIERNIKU SKRADANIA lub PULSIE KRAWĘDZI cały róg zegarka znika, także alarmy i pierścień wroga; w przeciwnym razie ikony alarmu i pierścień wroga zostają",
       "ScopeHoldBreathChip": "Wył. = podpowiedź gry. Przesuń ją w UKŁADZIE KART",
       "ScopeChipScale": "1.00 = rozmiar podpowiedzi gry. UKŁAD KART: - / +",
-      "_hz42scrst": "Powrót do miejsca gry (X 0, Y 0) i rozmiaru 1.00"
+      "_hz42scrst": "Powrót do miejsca gry (X 0, Y 0) i rozmiaru 1.00",
+      "ScanFont": "Czcionka globalna jest w TEKST.",
+      "SubFont": "Czcionka globalna jest w TEKST.",
+      "DlgFont": "Czcionka globalna jest w TEKST.",
+      "qm_ext_keys": "Włącz tryb rozszerzony, aby przypisać klawisze. Zapisane klawisze zostają.",
+      "qm_style_first": "Najpierw włącz styl Horizon. Tryb rozszerzony zostaje wyłączony, dopóki wygląd Horizon jest wyłączony. Zapisany wybór zostaje.",
+      "char_seconds_event": "Używane tylko gdy Pokaż gdy jest wyborem zdarzenia. Zapisany czas zostaje.",
+      "scan_vitals_hidehud": "Używane tylko gdy Ukryj HUD Horizon podczas skanowania jest włączone.",
+      "perf_timing_off": "Najpierw włącz zaawansowany pomiar wydajności. Te opcje wyłączają się razem z nim.",
+      "_hz37bak_on": "Twoje ustawienia sprzed ostatniej aktualizacji Horizon UI",
+      "_hz37bak_off": "Brak kopii - powstanie automatycznie przy następnej aktualizacji Horizon UI",
+      "_hz37del_shipped": "Presety dołączone do moda zostają na tej liście",
+      "_hz37undo_none": "Nie ma czego cofnąć",
+      "_hz37pick_made": "Zrobione dla {0}: nowe ustawienia używają wartości domyślnych."
     },
     "tip": {
       "KeepInDialogue": "Podczas rozmowy gra czyści każdy napis po zakończeniu linii. Wł.: ostatnia linia zostaje, aż zacznie się następna. Wył.: znika jak w grze.",
@@ -921,7 +964,21 @@
       "preset_bak_cf": "Zastępuje ustawienia kopią aktualizacji. Naciśnij znów (lub ENTER), by potwierdzić",
       "scan_rstall_cf": "Przywraca każde ustawienie skanera do domyślnego. Naciśnij przycisk znów, by potwierdzić. Enter nie robi tego resetu.",
       "qm_clear_cf": "Czyści każdy klawisz dodatkowego slotu. Naciśnij Wyczyść klawisze znów, by potwierdzić. Enter nie czyści klawiszy.",
-      "preset_save_name": "Wpisz nazwę - ENTER zapisuje - ESC anuluje (kontroler: potwierdź proponowaną nazwę)"
+      "preset_save_name": "Wpisz nazwę - ENTER zapisuje - ESC anuluje (kontroler: potwierdź proponowaną nazwę)",
+      "preset_one": " preset",
+      "preset_many": " presety",
+      "preset_skipped": " - pominięto {0} (zobacz dziennik)",
+      "preset_no_desc": "Brak opisu.",
+      "preset_by": " Autor: {0}",
+      "preset_ver_by": ", wersja {0}",
+      "preset_ver": " Wersja {0}",
+      "preset_saved_you": " Zapisane przez ciebie (presets/user).",
+      "preset_came_mod": " Dołączone do moda.",
+      "preset_empty_note": "Brak presetów: zapisz własny poniżej",
+      "preset_dll_fail": "Niepowodzenie: brak odpowiedzi od HorizonUI.dll",
+      "preset_need_name": "Niepowodzenie: najpierw wpisz nazwę",
+      "preset_shipped_name": "Niepowodzenie: preset dołączony do moda ma tę nazwę - wybierz inną nazwę",
+      "preset_build_fail": "Niepowodzenie: nie udało się zbudować tekstu ustawień"
     }
   },
   "hud": {
@@ -1894,7 +1951,18 @@
       "scope_hold": "LUNETA: WSTRZYMAJ ODDECH",
       "l_shift": "L-SHIFT",
       "sample_scan": "układ przykładowy, nie skan",
-      "person_scan": "OSOBA  ·  UMIEJĘTNOŚCI SPOŁECZNE + NAGRODA"
+      "person_scan": "OSOBA  ·  UMIEJĘTNOŚCI SPOŁECZNE + NAGRODA",
+      "person_traits": "pokazywane zamiast CECH, gdy wybrana jest osoba"
+    },
+    "compass": {
+      "n": "N",
+      "ne": "NE",
+      "e": "E",
+      "se": "SE",
+      "s": "S",
+      "sw": "SW",
+      "w": "W",
+      "nw": "NW"
     }
   },
   "qm": {

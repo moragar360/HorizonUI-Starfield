@@ -253,7 +253,7 @@ function scanHost(src, isNew, extra) {
 		hzsVr: { x: 0, y: 0, left: 0, top: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }, hzsMarkSig: "", hzsCmpSig: "", hzsRetSig: "", hzsHead: 0, hzsGot: { cmp: 1 },
 		hzsMarkName: (o) => String(o.n || ""), hzsMarkIcon: (o) => String(o.ic || "hex"), hzs41Own: (o) => String(o.own || ""), hzsCmpOn: () => false, hzsK: () => 1, hzsCmpMarks: () => "", hzsCmpMarkList: () => [],
 		hzsMTag: function () { return this.__tag || null; }, CurrentPickRefType: 1, PICK_TYPE_NONE: 0,
-		hzsHostLive: true, hzsPickType: () => 1, hzsPickNone: () => 0 }, extra || {}));
+		hzsHostLive: true, hzsPickType: () => 1, hzsPickNone: () => 0, hzsCardLoc: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] }, extra || {}));
 	return h;
 }
 function both(fn, steps, label, skip) {
