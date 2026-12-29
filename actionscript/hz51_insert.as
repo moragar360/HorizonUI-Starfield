@@ -274,9 +274,8 @@
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
-      // Purpose: width of one F11 row help line. Toggle and z-rows keep the
-      // title reserve. Slider rows (type n) keep 220. Dropdown rows stop before
-      // the 280 px control cap so help cannot run under the menu.
+      // Purpose: width of one F11 row help line. Same reserve as the row title,
+      // so a help string that already fits on one line keeps that width.
       // Inputs: row. Outputs: pixels. F11 layout only. Never a HUD tick.
       // Author: Moragar. Last modified: 2026-12-29.
       private function hz51HelpW(r:Object) : Number
@@ -286,10 +285,6 @@
          var reserve:Number = 220;
          if(r != null && r.t == "z") { reserve = HZ51_Z_RESERVE; }
          else if(r != null && r.t == "b") { reserve = HZ51_SW_W + 22; }
-         else if(r != null && (r.t == "r" || r.t == "q" || r.t == "l" || r.t == "c" || r.t == "a" || r.t == "p" || r.t == "h" || r.t == "x"))
-         {
-            reserve = 304;
-         }
          var w:Number = boxW - reserve;
          if(w < 80) { w = 80; }
          return w;
@@ -340,8 +335,12 @@
       private function hz51HelpFit(s:String, labW:Number) : Object
       {
          if(s == null) { s = ""; }
+         // A string that already fits on one line stays one line. Do not wrap
+         // or grow a row whose help width has not changed.
+         if(this.hz51StrW(s, HZ51_HELP_PX, "rg", 0.1) <= labW + 0.5) { return {"t":s, "lines":1}; }
          var lines:int = this.hz51HelpLines(s, labW);
-         if(lines <= 2) { return {"t":s, "lines":lines < 1 ? 1 : lines}; }
+         if(lines < 2) { lines = 2; }
+         if(lines <= 2) { return {"t":s, "lines":lines}; }
          var ell:String = "\u2026";
          var cut:String = s;
          while(cut.length > 1)

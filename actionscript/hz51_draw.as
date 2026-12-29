@@ -484,18 +484,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var help:String = r.note != undefined ? String(r.note) : "";
             if(help.length > 0)
             {
-               // hz51T assigns text while wordWrap is still false, so Scaleform
-               // keeps a single clipped line. Reassign after wrap, the same way
-               // SETTING DETAILS does, then allow two lines or a clean ellipsis.
                var helpW:Number = this.hz51HelpW(r);
                var fit:Object = this.hz51HelpFitRow(r);
                var shown:String = String(fit.t);
-               var ht2:TextField = this.hz51T(b,shown,labX,y + 24,helpW,HZ51_HELP_PX,"rg",uint(T.mut),0.1);
+               var ht2:TextField = this.hz51T(b,help,labX,y + 24,helpW,HZ51_HELP_PX,"rg",uint(T.mut),0.1);
                ht2.wordWrap = true;
                ht2.multiline = true;
                ht2.width = helpW;
-               ht2.text = shown;
-               ht2.height = int(fit.lines) > 1 ? 36 : 20;
+               // Reassign only when the one-line help does not fit. A fitting
+               // row keeps the previous single-line draw.
+               if(int(fit.lines) > 1 || shown != help)
+               {
+                  ht2.text = shown;
+                  ht2.height = int(fit.lines) > 1 ? 36 : 20;
+               }
+               else { ht2.height = 20; }
             }
             var v:* = r.dis ? r.dv : this.hzSetRowVal(r);
             var cy:Number = y + Math.round(rowH / 2);
@@ -617,7 +620,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.beginFill(acc,1); g.drawCircle(kx,cy,8); g.endFill();
             this.hzSetHits.push({"id":"bar" + i,"x":bx,"y":cy - 10,"w":bw,"h":20,"bx":bx,"bw":bw});
          }
-         else if(r.t == "z") { this.hz34ZDraw(b,g,i,y,R,v,T,acc,true); }
+         else if(r.t == "z") { this.hz34ZDraw(b,g,i,y,R,v,T,acc,true,cy); }
          else if(r.t == "h")
          {
             var hx:String = this.hzSetHexK == String(r.hex) ? this.hzSetHexBuf : String(v != undefined ? v : "");

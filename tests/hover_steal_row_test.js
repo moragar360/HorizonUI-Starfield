@@ -90,7 +90,7 @@ function makeHost(src) {
 		hzT19Name: mkTf("name", 300, 16, 2), hzT19Meta: mkTf("meta", 180, 13, 0.5), hzT19Ch1: mkTf("ch1", 140, 10, 1.4), hzT19Ch2: mkTf("ch2", 140, 10, 1.4), hzT19Ch3: mkTf("ch3", 140, 10, 1.4),
 		hzT19HdrR: mkTf("hdrR", 140, 12, 1.4), hzT19Foot: mkTf("foot", 200, 12, 0.3), hzT19FootR: mkTf("footR", 180, 12, 0.5),
 		hzDarkText() { return false; }, hzIconCol(c) { return c; }, hzMix(a) { return a; }, hzPanelFill() { return 0; }, hzLight() { return false; },
-		hzT19PaintFoeBars() { }, hzT19Key() { return "E"; }, hzT19VanLbl() { return ""; }, hzT19Xl(s) { return s; }, hzLt(s) { return s; }, hzT19LblLoc(s) { return s; }, hzUC(s) { return String(s).toUpperCase(); },
+		hzT19PaintFoeBars() { }, hzT19Key() { return "E"; }, hzT19VanLbl() { return ""; }, hzT19Xl(s) { return s; }, hzLt(s) { return s; }, hzT19SearchLab(s) { return s; }, hzUC(s) { return String(s).toUpperCase(); },
 		hzUCr: "CR", hzUKg: "KG", hzUItem: "ITEM", hzUItems: "ITEMS",
 		hzT19U() { return 1; }, hzSnapU(v) { return Math.round(v); }, hzChipSzOn(f) { return f; }, hzT19KeyOv() { return null; },
 		hzTxtObj(t) { if (!objs.has(t)) objs.set(t, { tf: t, fs: t.fs, size: t.fs, ls: t.ls }); return objs.get(t); },
@@ -108,7 +108,7 @@ function makeHost(src) {
 	h.hzFontLive = "Exo2";
 	h.hzFontName = () => "Exo 2";   // the name measure cache key (a90e3eb) reads the resolved face name
 	h.hzTgCtxOn = false; h.hzTgCtxSlot = () => { };   // the context icon layer (95752f3) only places a cached sprite; it draws no card geometry
-	const want = ["hzT19Content", "hzT19PromptPill", "hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19RowFace", "hzT19WrapN", "hzT19LineAdv", "hz38PromptW", "hz38PromptY", "hzFontText", "hzT19Hdr", "hzT19Laser", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail"];
+	const want = ["hzT19Content", "hzT19PromptPill", "hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19SearchLab", "hzT19RowFace", "hzT19WrapN", "hzT19LineAdv", "hz38PromptW", "hz38PromptY", "hzFontText", "hzT19Hdr", "hzT19Laser", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail"];
 	for (const n of want) { try { h[n] = toJs(src, n).bind(h); } catch (e) { if (!/missing/.test(e.message)) throw e; } }
 	// optional helpers a newer source may add
 	for (const n of (src.match(/private function (hzT19Row\w*|hzT19Full\w*|hzT19Steal\w*|hzT19Pill\w*|hzT19Lbl\w*)\(/g) || []).map((s) => s.replace(/private function |\(/g, ""))) { if (!h[n] || n === "hzT19PillCap") { if (n !== "hzT19PillCap") h[n] = toJs(src, n).bind(h); } }

@@ -94,7 +94,7 @@ function makeHost() {
 		hzT19HdrR: mkTf("hdrR", 140, 12, 1.4), hzT19Foot: mkTf("foot", 200, 12, 0.3), hzT19FootR: mkTf("footR", 180, 12, 0.5),
 		hzTgItems: [], hzTgShowValue: false, hzT19RowsH: 32, hzT19W: 0, hzT19H: 0,
 		hzDarkText() { return false; }, hzIconCol(c) { return c; }, hzMix(a) { return a; }, hzPanelFill() { return 0; }, hzLight() { return false; },
-		hzT19PaintFoeBars() { }, hzT19Key() { return "E"; }, hzT19VanLbl() { return ""; }, hzT19Xl(s) { return s; }, hzLt(s) { return s; }, hzT19LblLoc(s) { return s; }, hzUC(s) { return String(s).toUpperCase(); },
+		hzT19PaintFoeBars() { }, hzT19Key() { return "E"; }, hzT19VanLbl() { return ""; }, hzT19Xl(s) { return s; }, hzLt(s) { return s; }, hzT19SearchLab(s) { return s; }, hzUC(s) { return String(s).toUpperCase(); },
 		hzUCr: "CR", hzUKg: "KG", hzUItem: "ITEM", hzUItems: "ITEMS",
 		hzT19U() { return 1; }, hzSnapU(v) { return Math.round(v); }, hzChipSzOn(f) { return f; }, hzT19KeyOv() { return null; },
 		hzT19Line() { }, hzAccStripe() { }, hzT19Face() { }, hzRarCol() { return 0xD6DEE4; }, hzMainCol() { return 0xF2F7F9; },
@@ -111,7 +111,7 @@ function makeHost() {
 	for (const m of (SRC.match(/private static const (HZ_T19_\w+|HZ38_\w+):(?:Number|int) = ([\d.]+);/g) || [])) { const mm = /const (\w+):\w+ = ([\d.]+)/.exec(m); h[mm[1]] = Number(mm[2]); }
 	h.hzChip = toJs(SRC, "hzChip").bind(h);
 	h.hzT19Content = toJs(SRC, "hzT19Content").bind(h);
-	for (const n of ["hzT19OneLine", "hzT19Hdr", "hzT19Laser", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail", "hzT19Label"]) h[n] = toJs(SRC, n).bind(h);
+	for (const n of ["hzT19OneLine", "hzT19Hdr", "hzT19Laser", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail", "hzT19SearchLab", "hzT19Label"]) h[n] = toJs(SRC, n).bind(h);
 	const chip = h.hzChip;
 	h.hzChip = function (gg, tf, x, y, txt, col, solid) {
 		const w = chip(gg, tf, x, y, txt, col, solid);

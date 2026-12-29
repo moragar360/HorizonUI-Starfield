@@ -39,13 +39,13 @@ function argNames(sig) {
 	if (!m || !m[1].trim()) return [];
 	return m[1].split(",").map((a) => a.trim().split(":")[0].trim().split("=")[0].trim());
 }
-const H = { hzLt: function(s) { return s; }, hzT19Xl: function(s) { return s; }, hzT19VanLbl: function() { return H.van; }, hzT19LblLoc: function(s) { return s; }, int: function(n) { return n | 0; } };
+const H = { hzLt: function(s) { return s; }, hzT19Xl: function(s) { return s; }, hzT19VanLbl: function() { return H.van; }, hzT19SearchLab: function(s) { return s; }, int: function(n) { return n | 0; } };
 H.van = "";
 function bind(name) {
 	const f = fnText(as, name);
 	H[name] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(H);
 }
-["hzT19Trim", "hzT19OneLine", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail", "hzT19Laser", "hzT19Hdr", "hzT19Label"].forEach(bind);
+["hzT19Trim", "hzT19OneLine", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail", "hzT19Laser", "hzT19Hdr", "hzT19SearchLab", "hzT19Label"].forEach(bind);
 
 const laser = { sHeaderText: "Power Interlock", uResourceColor: 0x3FD0E0, sResourceSymbol: "7", bShowRolloverActivation: true, uMode: 0, aButtons: [{ iType: 0, bVisible: true, bEnabled: true, bPressAndRelease: true, sTextPressAndRelease: "Disengage\n7" }] };
 expect(H.hzT19Hdr(laser) === "Power Interlock  7", "a numbered resource badge is kept on the interlock name");

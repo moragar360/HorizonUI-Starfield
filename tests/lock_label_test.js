@@ -53,8 +53,8 @@ let van = "", xl = "";
 H.hzT19VanLbl = function() { return van; };
 H.hzT19Xl = function() { return xl; };
 H.hzLt = function(s) { return s; };
-H.hzT19LblLoc = function(s) { return s; };
-bind("hzT19Trim"); bind("hzT19OneLine"); bind("hzT19Label");
+H.hzT19SearchLab = function(s) { return s; };
+bind("hzT19Trim"); bind("hzT19OneLine"); bind("hzT19SearchLab"); bind("hzT19Label");
 
 const brk = [
 	["Unlock\nAdvanced", "Unlock Advanced"], ["Unlock\r\nAdvanced", "Unlock Advanced"], ["Unlock\rAdvanced", "Unlock Advanced"],

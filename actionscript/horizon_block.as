@@ -5592,9 +5592,8 @@
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
-      // Purpose: width of one F11 row help line. Toggle and z-rows keep the
-      // title reserve. Slider rows (type n) keep 220. Dropdown rows stop before
-      // the 280 px control cap so help cannot run under the menu.
+      // Purpose: width of one F11 row help line. Same reserve as the row title,
+      // so a help string that already fits on one line keeps that width.
       // Inputs: row. Outputs: pixels. F11 layout only. Never a HUD tick.
       // Author: Moragar. Last modified: 2026-12-29.
       private function hz51HelpW(r:Object) : Number
@@ -5604,10 +5603,6 @@
          var reserve:Number = 220;
          if(r != null && r.t == "z") { reserve = HZ51_Z_RESERVE; }
          else if(r != null && r.t == "b") { reserve = HZ51_SW_W + 22; }
-         else if(r != null && (r.t == "r" || r.t == "q" || r.t == "l" || r.t == "c" || r.t == "a" || r.t == "p" || r.t == "h" || r.t == "x"))
-         {
-            reserve = 304;
-         }
          var w:Number = boxW - reserve;
          if(w < 80) { w = 80; }
          return w;
@@ -5658,8 +5653,12 @@
       private function hz51HelpFit(s:String, labW:Number) : Object
       {
          if(s == null) { s = ""; }
+         // A string that already fits on one line stays one line. Do not wrap
+         // or grow a row whose help width has not changed.
+         if(this.hz51StrW(s, HZ51_HELP_PX, "rg", 0.1) <= labW + 0.5) { return {"t":s, "lines":1}; }
          var lines:int = this.hz51HelpLines(s, labW);
-         if(lines <= 2) { return {"t":s, "lines":lines < 1 ? 1 : lines}; }
+         if(lines < 2) { lines = 2; }
+         if(lines <= 2) { return {"t":s, "lines":lines}; }
          var ell:String = "\u2026";
          var cut:String = s;
          while(cut.length > 1)
@@ -8538,18 +8537,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var help:String = r.note != undefined ? String(r.note) : "";
             if(help.length > 0)
             {
-               // hz51T assigns text while wordWrap is still false, so Scaleform
-               // keeps a single clipped line. Reassign after wrap, the same way
-               // SETTING DETAILS does, then allow two lines or a clean ellipsis.
                var helpW:Number = this.hz51HelpW(r);
                var fit:Object = this.hz51HelpFitRow(r);
                var shown:String = String(fit.t);
-               var ht2:TextField = this.hz51T(b,shown,labX,y + 24,helpW,HZ51_HELP_PX,"rg",uint(T.mut),0.1);
+               var ht2:TextField = this.hz51T(b,help,labX,y + 24,helpW,HZ51_HELP_PX,"rg",uint(T.mut),0.1);
                ht2.wordWrap = true;
                ht2.multiline = true;
                ht2.width = helpW;
-               ht2.text = shown;
-               ht2.height = int(fit.lines) > 1 ? 36 : 20;
+               // Reassign only when the one-line help does not fit. A fitting
+               // row keeps the previous single-line draw.
+               if(int(fit.lines) > 1 || shown != help)
+               {
+                  ht2.text = shown;
+                  ht2.height = int(fit.lines) > 1 ? 36 : 20;
+               }
+               else { ht2.height = 20; }
             }
             var v:* = r.dis ? r.dv : this.hzSetRowVal(r);
             var cy:Number = y + Math.round(rowH / 2);
@@ -8671,7 +8673,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.beginFill(acc,1); g.drawCircle(kx,cy,8); g.endFill();
             this.hzSetHits.push({"id":"bar" + i,"x":bx,"y":cy - 10,"w":bw,"h":20,"bx":bx,"bw":bw});
          }
-         else if(r.t == "z") { this.hz34ZDraw(b,g,i,y,R,v,T,acc,true); }
+         else if(r.t == "z") { this.hz34ZDraw(b,g,i,y,R,v,T,acc,true,cy); }
          else if(r.t == "h")
          {
             var hx:String = this.hzSetHexK == String(r.hex) ? this.hzSetHexBuf : String(v != undefined ? v : "");
@@ -19245,7 +19247,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var s:String = this.hzT19Trim(raw);
          if(s.length == 0) { return ""; }
          var v:String = this.hzT19Trim(this.hzT19VanLbl(aw,t,hold));
-         if(v.length > 0 && v.indexOf("$") < 0)
+         // English keeps the widget label. Any other language uses the payload,
+         // because the hidden widget can still hold STEAL after the card is French.
+         var nonEn:Boolean = this.hzL10nUsed != null && this.hzL10nUsed != "en" && this.hzL10nUsed.length > 0;
+         if(!nonEn && v.length > 0 && v.indexOf("$") < 0)
          {
             var vo:String = this.hzT19OneLine(v);
             // The widget label is one line. Only an interlock keeps a 1-2 digit tail the widget dropped.
@@ -19255,94 +19260,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var tail:String = this.hzT19Tail(src);
                if(this.hzT19NumMark(tail) && !this.hzT19NumEnd(vo, tail)) { return vo + "  " + tail; }
             }
-            return this.hzT19LblLoc(vo);
+            return vo;
          }
-         if(s.indexOf("$") < 0) { return this.hzT19LblLoc(this.hzT19OneLine(this.hzLt(s))); }
-         return this.hzT19LblLoc(this.hzT19OneLine(this.hzT19Trim(this.hzT19Xl(s))));
+         // SEARCH is the container verb. hzLt("SEARCH") would hit Settings chrome.
+         if(s.indexOf("$") < 0 && s.toUpperCase() == "SEARCH") { return this.hzT19SearchLab(s); }
+         if(s.indexOf("$") < 0) { return this.hzT19SearchLab(this.hzT19OneLine(this.hzLt(s))); }
+         return this.hzT19SearchLab(this.hzT19OneLine(this.hzT19Trim(this.hzT19Xl(s))));
       }
 
-      // Purpose: leftover English prompt verbs on a Horizon loot / activate card.
-      // The game widget can still hold STEAL / TAKE / SEARCH / OPEN / TALK after
-      // Horizon hides it, even when the rest of the card is already French.
-      // Looks up hud.hud_label first so SEARCH does not pick the Settings chrome
-      // "Rechercher". A verb the game already translated is left alone.
-      // Inputs: one resolved button label. Outputs: localized label.
-      // Content edge only, never a HUD tick. Author: Moragar. Last modified: 2026-12-29.
-      private function hzT19LblLoc(s:String) : String
+      // Purpose: container SEARCH only. hzLt("SEARCH") hits Settings chrome
+      // (Rechercher / Suchen), which is not the loot verb. Whole-string match
+      // only, so a modded prompt such as OPEN SESAME is left alone.
+      // Inputs: one resolved label. Outputs: the container verb, or the label.
+      // Author: Moragar. Last modified: 2026-12-29.
+      private function hzT19SearchLab(s:String) : String
       {
-         if(s == null || s.length == 0) { return s != null ? s : ""; }
+         if(s == null || s.toUpperCase() != "SEARCH") { return s != null ? s : ""; }
          if(this.hzL10nUsed == null || this.hzL10nUsed == "en" || this.hzL10nUsed.length == 0) { return s; }
-         var up:String = s.toUpperCase();
-         var hit:String = this.hzT19LblVerb(up);
-         if(hit.length > 0) { return hit; }
-         var sp:int = up.indexOf(" ");
-         if(sp > 0)
-         {
-            var first:String = this.hzT19LblVerb(up.substr(0, sp));
-            if(first.length > 0) { return first + s.substr(sp); }
-         }
+         var box:String = this.hzL("hud.target_verb.box", "");
+         var parts:Array = box.split("|");
+         if(parts.length > 1 && String(parts[1]).length > 0) { return String(parts[1]); }
          return s;
-      }
-      // Purpose: one English prompt verb to the loaded table. Empty when the
-      // word is not a known leftover English verb.
-      private function hzT19LblVerb(up:String) : String
-      {
-         var key:String = "";
-         if(up == "STEAL") { key = "steal"; }
-         else if(up == "TAKE" || up == "PICK UP") { key = "take"; }
-         else if(up == "SEARCH") { key = "search"; }
-         else if(up == "TAKE ALL") { key = "take_all"; }
-         else if(up == "TRANSFER") { key = "transfer"; }
-         else if(up == "OPEN") { return this.hzL("settings.ui.open", this.hzL("hud.hud_label.open", "OPEN")); }
-         else if(up == "TALK" || up == "TRADE") { return this.hzT19LblPick("person", "TALK|TRADE", up); }
-         else if(up == "ACTIVATE" || up == "USE" || up == "SIT") { return this.hzT19LblTerm(up); }
-         else if(up == "HARVEST") { key = "harvest"; }
-         if(key.length == 0) { return ""; }
-         var loc:String = this.hzL("hud.hud_label." + key, "");
-         if(loc.length > 0 && loc.toUpperCase() != up) { return loc; }
-         return "";
-      }
-      // Purpose: terminal verbs. The shipped lists are not in English order, so
-      // USE / ACTIVATE / SIT pick the game word by language, not by English index.
-      private function hzT19LblTerm(up:String) : String
-      {
-         var loc:String = this.hzL("hud.target_verb.terminal", "");
-         if(loc.length == 0) { return ""; }
-         var locs:Array = loc.split("|");
-         var lang:String = this.hzL10nUsed != null ? String(this.hzL10nUsed) : "";
-         var idx:int = -1;
-         if(up == "USE") { idx = 0; }
-         else if(up == "ACTIVATE")
-         {
-            if(lang == "ja") { return ""; }
-            idx = (lang == "it" || lang == "pt-br") ? 2 : 1;
-         }
-         else if(up == "SIT")
-         {
-            idx = (lang == "de" || lang == "es" || lang == "es-mx" || lang == "zh-cn") ? 2 : 3;
-         }
-         if(idx < 0 || idx >= locs.length) { return ""; }
-         var one:String = String(locs[idx]);
-         if(one.length == 0 || one.toUpperCase() == up) { return ""; }
-         return one;
-      }
-      // Purpose: the localized target_verb word at the same index as the English verb.
-      private function hzT19LblPick(kind:String, enList:String, up:String) : String
-      {
-         var ens:Array = enList.split("|");
-         var loc:String = this.hzL("hud.target_verb." + kind, "");
-         if(loc.length == 0) { return ""; }
-         var locs:Array = loc.split("|");
-         var i:int = 0;
-         while(i < ens.length)
-         {
-            if(String(ens[i]) == up && i < locs.length && String(locs[i]).length > 0 && String(locs[i]).toUpperCase() != up)
-            {
-               return String(locs[i]);
-            }
-            i++;
-         }
-         return "";
       }
 
       // 0.43.3.1: "\r\n", "\r" and "\n" (with the spaces around them, and runs of breaks) -> one space; the ends trimmed.
@@ -28502,9 +28440,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzSetLive(this.hzSetPend);
       }
       // draws the value part of a "z" row (chip + slider + value); returns nothing, pushes the hit areas
-      private function hz34ZDraw(b:Sprite, g:*, i:int, y:Number, R:Number, v:*, T:Object, acc:uint, prev:Boolean) : void
+      private function hz34ZDraw(b:Sprite, g:*, i:int, y:Number, R:Number, v:*, T:Object, acc:uint, prev:Boolean, cy:Number) : void
       {
-         var cy:Number = y + Math.round(HZ51_ROW / 2);
+         // cy is the row center. A grown help row is taller than HZ51_ROW, so
+         // the chip, slider, and value must follow that center.
          var glob:Boolean = isNaN(Number(v)) || Number(v) <= 0;
          var gv:Number = Number(this.hzSetPend ? this.hzSetPend.HudScale : this.hzHudScale);
          if(isNaN(gv) || gv <= 0) { gv = 1; }

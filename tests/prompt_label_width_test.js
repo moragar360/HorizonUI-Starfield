@@ -69,7 +69,7 @@ function makeHost(src) {
 	const h = {
 		HZ_ACCENT: 0x6FD3FF, hzT19Btn: slots, fsLog: [],
 		hzDarkText() { return false; }, hzIconCol(c) { return c; }, hzMix(a) { return a; }, hzPanelFill() { return 0; },
-		hzT19Key() { return "E"; }, hzT19VanLbl() { return ""; }, hzT19Xl(s) { return s; }, hzLt(s) { return s; }, hzT19LblLoc(s) { return s; },
+		hzT19Key() { return "E"; }, hzT19VanLbl() { return ""; }, hzT19Xl(s) { return s; }, hzLt(s) { return s; }, hzT19SearchLab(s) { return s; },
 		hzT19U() { return 1; }, hzSnapU(v) { return Math.round(v); }, hzChipSzOn(fs) { return fs; }, hzT19KeyOv() { return null; },
 		hzTxtObj(t) { return { tf: t }; }, hzApplyFmt() { },
 		hzT19FaceFs(t, fs) { t.fs = fs; this.fsLog.push(fs); },
@@ -84,7 +84,7 @@ function makeHost(src) {
 	};
 	const m = /private static const HZ_T19_LBLW:Number = (\d+);/.exec(src);
 	if (m) h.HZ_T19_LBLW = Number(m[1]);
-	for (const n of ["hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19RowFace", "hzT19PillCap", "hzT19CapH"]) h[n] = toJs(src, n).bind(h);
+	for (const n of ["hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19SearchLab", "hzT19RowFace", "hzT19PillCap", "hzT19CapH"]) h[n] = toJs(src, n).bind(h);
 	return h;
 }
 const btn = (press, extra) => Object.assign({ iType: 0, bVisible: true, bEnabled: true, bPressAndRelease: true, bPressAndHold: false, sTextPressAndRelease: press }, extra || {});
