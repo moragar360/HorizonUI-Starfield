@@ -58,8 +58,8 @@ for (const lang of langs) {
 {
 	const zh = {};
 	flatten(JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", "zh-cn.json"), "utf8")), "", zh);
-	expect(zh["hud.compass.n"] === "北" && zh["hud.compass.e"] === "东", "zh-cn compass uses 北 / 东");
-	expect(zh["hud.hud_label.hold_breath"] === "屏息", "zh-cn hold-breath chip label is 屏息");
+	expect(zh["hud.compass.n"] === "\u5317" && zh["hud.compass.e"] === "\u4e1c", "zh-cn compass uses \\u5317 / \\u4e1c");
+	expect(zh["hud.hud_label.hold_breath"] === "\u5c4f\u606f", "zh-cn hold-breath chip label is \\u5c4f\\u606f");
 }
 
 expect(insert.indexOf('this.hzL("settings.note.qm_ext_keys"') >= 0, "Extended Mode mute note goes through hzL");
@@ -71,13 +71,40 @@ expect(hud.indexOf("this.hzURar[rar]") >= 0, "item tier chips use cached localiz
 expect(hud.indexOf("this.hzCardLoc[idx]") >= 0, "compass heading tick reads cached abbreviations");
 expect(hud.indexOf('this.hzL("hud.compass.n"') >= 0, "compass abbreviations are filled on language change");
 expect(hzd.indexOf("if(this.hzdL10n == null) { return out; }") >= 0, "SPEAKING is not cached as English before the dialogue table arrives");
+expect(hzd.indexOf('var speak:String = this.hzdLt("SPEAKING");') >= 0, "SPEAKING falls back to English until the dialogue table arrives");
+expect(hzd.indexOf('this.hzdL10n == null ? ""') < 0, "SPEAKING is not blank while the dialogue table is missing");
 expect(hzd.indexOf("this.hzdDrawSpeaker()") >= 0 && /hzdSetL10n[\s\S]*hzdDrawSpeaker/.test(hzd), "dialogue SetL10n redraws the speaker card");
+
+const applyHud = hud.slice(hud.indexOf("private function hzCardApplyLoc"), hud.indexOf("private function hzL10nApplyHud"));
+const applyIns = insert.slice(insert.indexOf("private function hzCardApplyLoc"), insert.indexOf("private function hzL10nApplyHud"));
+expect(applyHud.indexOf("this.hzQName.toUpperCase()") >= 0 && applyIns.indexOf("this.hzQName.toUpperCase()") >= 0, "language stamp re-applies a live quest name");
+expect(!/if\(this\.hzQTitle\) \{ this\.hzQTitle\.text = this\.hzUActObj; \}/.test(applyHud) && !/if\(this\.hzQTitle\) \{ this\.hzQTitle\.text = this\.hzUActObj; \}/.test(applyIns), "language stamp does not overwrite a live quest title");
+expect(applyHud.indexOf("else { this.hzQTitle.text = this.hzUActObj; }") >= 0, "placeholder is stamped only when no quest name is set");
+
+function stampTitle(name, placeholder) {
+	return name != null && name.length > 0 ? name.toUpperCase() : placeholder;
+}
+expect(stampTitle("Into the Unknown", "ACTIVE OBJECTIVE") === "INTO THE UNKNOWN", "a set quest name survives a language stamp");
+expect(stampTitle("", "ACTIVE OBJECTIVE") === "ACTIVE OBJECTIVE", "an empty quest name still shows the placeholder");
 
 expect(scope.indexOf("public function hzpSetL10n") >= 0, "ScopeMenu accepts the localization table");
 expect(scope.indexOf("hzpHideVan(true)") >= 0 && scope.indexOf("Hide the vanilla") >= 0, "vanilla $Hold Breath is hidden before the chip is ready");
 expect(scope.indexOf("hzpLblReady") >= 0 && scope.indexOf('s.charAt(0) == "$"') >= 0, "chip stays hidden while a label is still a $ token");
 expect(scope.indexOf("hzpKeepOnStage") >= 0, "hold-breath chip is clamped onto the stage");
 expect(scope.indexOf("hzpLiftMask") >= 0, "hold-breath chip leaves a round scope mask when placed near the bottom");
+expect(scope.indexOf("if(!this.hzpWasOn || lay != this.hzpLayKey)") >= 0, "hold-breath clamp and lift measure only on show, resize, or label / scale change");
+{
+	const frame = scope.slice(scope.indexOf("private function hzpFrame"), scope.indexOf("private function hzpBand"));
+	const gate = frame.indexOf("if(!this.hzpWasOn || lay != this.hzpLayKey)");
+	const keep = frame.indexOf("this.hzpKeepOnStage");
+	const lift = frame.indexOf("this.hzpLiftMask");
+	const unclip = frame.indexOf("this.hzpUnclip");
+	expect(gate >= 0 && keep > gate && lift > gate && unclip > gate, "hold-breath getBounds layout runs only inside the change gate");
+	expect(frame.indexOf("this.hzpKeepOnStage", keep + 1) < 0 && frame.indexOf("this.hzpLiftMask", lift + 1) < 0, "steady frames do not call keep or lift again");
+}
+expect(scope.indexOf("REMOVED_FROM_STAGE") >= 0 && scope.indexOf("hzpGone") >= 0, "a lifted chip returns home when the scope leaves the stage");
+expect(scope.indexOf("now - this.hzpIniT < 8000") >= 0, "vanilla Hold Breath is restored if the first settings read never completes");
+expect(scope.indexOf("new Rectangle(sr.x,sr.y,nr - sr.x,nb - sr.y)") >= 0, "English chip clip still grows a scrollRect on the right and bottom only");
 expect(cpp.indexOf("hzpSetL10n") >= 0 && cpp.indexOf("kL10nPendScope") >= 0, "DLL stamps ScopeMenu on its own AdvanceFrame");
 expect(cpp.indexOf("g_l10nPendBits.load(std::memory_order_relaxed) == 0") >= 0, "idle AdvanceFrame stays one relaxed load");
 

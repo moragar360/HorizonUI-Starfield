@@ -71,6 +71,13 @@
       private var hzpMx:Number = 0;
       private var hzpMy:Number = 0;
       private var hzpMw:Number = 120;
+      private var hzpLayKey:String = "";      // last clamp / lift measurement key
+      private var hzpFitDx:Number = 0;        // cached stage clamp, menu units
+      private var hzpFitDy:Number = 0;
+      private var hzpFitLift:Boolean = false; // cached: chip was lifted off a round mask
+      private var hzpFitSX:Number = 0;        // cached stage x / y after a lift
+      private var hzpFitSY:Number = 0;
+      private var hzpWasOn:Boolean = false;   // chip became visible this show
 
       // Purpose: cache the HUD localization snapshot on ScopeMenu. One Invoke
       // per open / language reload. Labels are resolved here, never as $ tokens.
@@ -161,6 +168,7 @@
          // Hide the vanilla "$Hold Breath" prompt before the first open-animation frame.
          try { this.hzpHideVan(true); } catch(eHide:Error) { }
          this.addEventListener(Event.ENTER_FRAME,this.hzpTick);
+         this.addEventListener(Event.REMOVED_FROM_STAGE,this.hzpGone);
          try { this.HoldBreathButton_mc.addEventListener(ButtonBase.BUTTON_REDRAWN_EVENT,this.hzpRedrawn); } catch(e1:Error) { }
          try { this.hzpFontBegin(); } catch(eFont:Error) { this.hzpFontLib = 0; }
          this.hzpRead();
@@ -368,22 +376,25 @@
             try { BSUIDataManager.Subscribe("PlayerFrequentData",this.hzpOnFreq); } catch(e1:Error) { }
             try { BSUIDataManager.Subscribe("ControlMapData",this.hzpOnMap); } catch(e1b:Error) { }
          }
-         if(this.hzpReady && now - this.hzpIniT > 5000) { this.hzpRead(); }
+         if(now - this.hzpIniT > 5000) { this.hzpRead(); }
          var b:* = this.HoldBreathButton_mc;
          if(!this.hzpReady || !this.hzpOn || b == null)
          {
             // While the chip is on and settings are still loading, keep the vanilla
             // "$Hold Breath" prompt hidden so the open animation never flashes it.
-            if(!this.hzpReady && this.hzpOn) { this.hzpHideVan(true); }
+            // If the first read never completes, restore the vanilla prompt after 8 s.
+            if(!this.hzpReady && this.hzpOn && now - this.hzpIniT < 8000) { this.hzpHideVan(true); }
             else { this.hzpHideVan(false); }
             this.hzpChipHome();
+            this.hzpWasOn = false;
+            this.hzpLayKey = "";
             if(this.hzpChip) { this.hzpChip.visible = false; }
             return;
          }
          var want:Boolean = true;
          try { want = b.Visible == true; } catch(e2:Error) { want = true; }
          this.hzpHideVan(true);
-         if(!want || b.stage == null) { this.hzpChipHome(); this.hzpChip.visible = false; return; }
+         if(!want || b.stage == null) { this.hzpChipHome(); this.hzpWasOn = false; this.hzpLayKey = ""; this.hzpChip.visible = false; return; }
          var o:Number = this.hzpO2;
          var st:int = this.hzpState(o,now);
          var band:int = this.hzpBand(o);
@@ -394,6 +405,8 @@
          if(!this.hzpLblReady() || (this.hzpKeyTx != null && this.hzpKeyTx.length > 0 && this.hzpKeyTx.charAt(0) == "$"))
          {
             this.hzpChipHome();
+            this.hzpWasOn = false;
+            this.hzpLayKey = "";
             this.hzpChip.visible = false;
             return;
          }
@@ -401,7 +414,7 @@
          // where the hidden button sits, at its own (counter-scaled) size
          var r:Rectangle = b.getBounds(this);
          if(r != null && r.width > 1 && r.height > 1) { this.hzpLastX = r.x + r.width / 2; this.hzpLastY = r.y + r.height / 2; }
-         if(isNaN(this.hzpLastX)) { this.hzpChipHome(); this.hzpChip.visible = false; return; }
+         if(isNaN(this.hzpLastX)) { this.hzpChipHome(); this.hzpWasOn = false; this.hzpLayKey = ""; this.hzpChip.visible = false; return; }
          // r2: [Scope] offset (1080p screen units -> this menu's units = x the button's counter-scale) and size
          var cs:Number = Number(this.hzpS.ChipS);
          if(isNaN(cs) || cs <= 0) { cs = 1; }
@@ -419,12 +432,39 @@
          if(sh < 1) { sh = 1; }
          if(this.hzpW > 0) { this.hzpChip.scaleX = sw / this.hzpW; }
          if(this.hzpH > 0) { this.hzpChip.scaleY = sh / this.hzpH; }
-         if(this.hzpChip.parent != this) { addChild(this.hzpChip); }
+         if(this.hzpChip.parent != this && !this.hzpFitLift) { addChild(this.hzpChip); }
          this.hzpChip.x = Math.round(this.hzpLastX + ox - sw / 2);
          this.hzpChip.y = Math.round(this.hzpLastY + oy - sh / 2);
-         this.hzpKeepOnStage(sw,sh);
-         this.hzpUnclip();
-         this.hzpLiftMask();
+         // Clamp, unclip, and mask lift measure only when the chip shows, the
+         // stage resizes, or the label / scale / placement changes. Later frames
+         // reuse the cached offset and do no getBounds or layout work.
+         var lay:String = this.hzpSig + "|" + this.hzpLastX + "|" + this.hzpLastY + "|" + sw + "|" + sh + "|" + this.hzpW + "|" + this.hzpH + "|" + (stage != null ? stage.stageWidth : 0) + "|" + (stage != null ? stage.stageHeight : 0);
+         if(!this.hzpWasOn || lay != this.hzpLayKey)
+         {
+            this.hzpLayKey = lay;
+            this.hzpWasOn = true;
+            this.hzpFitLift = false;
+            this.hzpChipHome();
+            this.hzpChip.x = Math.round(this.hzpLastX + ox - sw / 2);
+            this.hzpChip.y = Math.round(this.hzpLastY + oy - sh / 2);
+            this.hzpKeepOnStage(sw,sh);
+            this.hzpFitDx = this.hzpChip.x - Math.round(this.hzpLastX + ox - sw / 2);
+            this.hzpFitDy = this.hzpChip.y - Math.round(this.hzpLastY + oy - sh / 2);
+            this.hzpUnclip();
+            this.hzpLiftMask();
+            this.hzpFitLift = this.hzpChip.parent != this;
+            if(this.hzpFitLift) { this.hzpFitSX = this.hzpChip.x; this.hzpFitSY = this.hzpChip.y; }
+         }
+         else if(this.hzpFitLift)
+         {
+            this.hzpChip.x = this.hzpFitSX;
+            this.hzpChip.y = this.hzpFitSY;
+         }
+         else
+         {
+            this.hzpChip.x += this.hzpFitDx;
+            this.hzpChip.y += this.hzpFitDy;
+         }
          if(this.hzpChip.parent == this && getChildIndex(this.hzpChip) != numChildren - 1) { setChildIndex(this.hzpChip,numChildren - 1); }
          this.hzpChip.visible = true;
          if(st == 1 && this.hzpDiag.length == 0) { try { this.hzpSnap(); } catch(eSnap:Error) { this.hzpDiag = "chip bounds error"; } }
@@ -713,6 +753,7 @@
       }
       // Clear a clip on the chip itself. Grow an ancestor scrollRect on the right and bottom only; x and y stay.
       // A round mask (width about equal to height) is left alone: that is the scope reticle, not the chip's box.
+      // Called only from the change-gated layout pass, not every visible frame.
       private function hzpUnclip() : void
       {
          var chip:Sprite = this.hzpChip;
@@ -731,21 +772,15 @@
             try { cb = chip.getBounds(d); } catch(eB:Error) { cb = null; }
             if(sr != null && cb != null && cb.width > 0 && cb.height > 0)
             {
-               var nl:Number = sr.x;
-               var nt:Number = sr.y;
                var nr:Number = sr.x + sr.width;
                var nb:Number = sr.y + sr.height;
-               var left:Number = cb.x - HZP_GLOW;
-               var top:Number = cb.y - HZP_GLOW;
                var r:Number = cb.x + cb.width + HZP_GLOW;
                var btm:Number = cb.y + cb.height + HZP_GLOW;
-               if(left < nl) { nl = left; }
-               if(top < nt) { nt = top; }
                if(r > nr) { nr = r; }
                if(btm > nb) { nb = btm; }
-               if(nl < sr.x - 0.5 || nt < sr.y - 0.5 || nr > sr.x + sr.width + 0.5 || nb > sr.y + sr.height + 0.5)
+               if(nr > sr.x + sr.width + 0.5 || nb > sr.y + sr.height + 0.5)
                {
-                  try { d.scrollRect = new Rectangle(nl,nt,nr - nl,nb - nt); } catch(eSet:Error) { }
+                  try { d.scrollRect = new Rectangle(sr.x,sr.y,nr - sr.x,nb - sr.y); } catch(eSet:Error) { }
                }
             }
             try
@@ -770,10 +805,21 @@
       private function hzpChipHome() : void
       {
          if(this.hzpChip == null) { return; }
+         this.hzpFitLift = false;
          if(this.hzpChip.parent != this) { try { addChild(this.hzpChip); } catch(eH:Error) { } }
+      }
+      // Scope closed or the movie left the stage: put a lifted chip back so it
+      // cannot stay drawn after the reticle is gone.
+      private function hzpGone(e:Event) : void
+      {
+         this.hzpWasOn = false;
+         this.hzpLayKey = "";
+         try { this.hzpChipHome(); } catch(eG:Error) { }
+         if(this.hzpChip != null) { this.hzpChip.visible = false; }
       }
       // Keep the chip inside the stage so a bottom placement (near Vitals) still shows while aiming.
       // Uses stage bounds, then converts the correction back into the chip parent's space.
+      // Measured only on show, stage resize, or label / scale change.
       private function hzpKeepOnStage(sw:Number, sh:Number) : void
       {
          if(this.hzpChip == null || stage == null || this.hzpChip.parent == null) { return; }
@@ -802,6 +848,7 @@
       }
       // A round scope mask clips anything outside the reticle. If the chip sits
       // outside that circle (bottom placement), draw it on the stage instead.
+      // Measured only on show, stage resize, or label / scale change.
       private function hzpLiftMask() : void
       {
          var chip:Sprite = this.hzpChip;

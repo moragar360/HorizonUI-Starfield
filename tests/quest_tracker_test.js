@@ -413,6 +413,8 @@ expect(funcBody(as, "hzSessionClear").indexOf('this.hzQStart = ""') >= 0, "a new
 expect(funcBody(as, "hzQListReady").indexOf("dataReady") >= 0 && funcBody(as, "hzQListReady").indexOf("qs.length == 0") >= 0, "a clear requires a ready, non-empty quest list");
 expect(funcBody(as, "hzRefreshVisibility").indexOf("hzQTracked") < 0, "quest visibility stays on the existing settings and the quest-marker bit");
 expect(funcBody(as, "hzSessionClear").indexOf("this.hzQTitle.text = this.hzUActObj") >= 0, "a new game writes the same empty-title placeholder");
+expect(funcBody(as, "hzCardApplyLoc").indexOf("this.hzQName.toUpperCase()") >= 0, "a language stamp keeps the live quest name");
+expect(funcBody(as, "hzCardApplyLoc").indexOf("if(this.hzQTitle) { this.hzQTitle.text = this.hzUActObj; }") < 0, "a language stamp does not replace a live quest title with the placeholder");
 
 function listReady(e, qs) {
 	if (e == null || e.data == null || !Array.isArray(qs) || qs.length === 0) return false;

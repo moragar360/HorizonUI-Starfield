@@ -168,10 +168,10 @@ for (const c of cases) {
 }
 
 const locCases = [
-	{ lang: "zh-cn", steal: "偷窃", items: "物品", header: "武器弹药补给箱", scale: 1.15, cjk: true },
-	{ lang: "de", steal: "STEHLEN", items: "GEGENSTÄNDE", header: "Waffenkiste der Siedler", scale: 1.15 },
+	{ lang: "zh-cn", steal: "\u5077\u7a83", items: "\u7269\u54c1", header: "\u6b66\u5668\u5f39\u836f\u8865\u7ed9\u7bb1", scale: 1.15, cjk: true },
+	{ lang: "de", steal: "STEHLEN", items: "GEGENST\u00c4NDE", header: "Waffenkiste der Siedler", scale: 1.15 },
 	{ lang: "fr", steal: "VOLER", items: "OBJETS", header: "Caisse d'armes de la colonie", scale: 1.15 },
-	{ lang: "pl", steal: "UKRADNIJ", items: "PRZEDMIOTY", header: "Skrzynia z bronią osady", scale: 1.15 },
+	{ lang: "pl", steal: "UKRADNIJ", items: "PRZEDMIOTY", header: "Skrzynia z broni\u0105 osady", scale: 1.15 },
 ];
 for (const c of locCases) {
 	const h = makeHost();

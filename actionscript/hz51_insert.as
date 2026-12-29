@@ -961,7 +961,12 @@
                i++;
             }
          }
-         if(this.hzQTitle) { this.hzQTitle.text = this.hzUActObj; }
+         // Keep a live quest name. Stamp the placeholder only when no quest is set.
+         if(this.hzQTitle)
+         {
+            if(this.hzQName != null && this.hzQName.length > 0) { this.hzQTitle.text = this.hzQName.toUpperCase(); }
+            else { this.hzQTitle.text = this.hzUActObj; }
+         }
          if(this.hzQActive && (this.hzQName == null || this.hzQName.length == 0) && (this.hzQObjStr == null || this.hzQObjStr.length == 0)) { this.hzQActive.text = this.hzUNoObj; }
       }
       // Purpose: refresh HUD chrome that was stamped at card build. Called from

@@ -204,6 +204,7 @@
          }
          // Do not cache English while the table is still missing. DialogueMenu
          // can draw SPEAKING on the first AdvanceFrame, before hzdSetL10n.
+         // Until the table arrives, hzdLt returns the English fallback.
          if(this.hzdL10n == null) { return out; }
          if(this.hzdL10nC == null) { this.hzdL10nC = {}; }
          this.hzdL10nC[en] = out;
@@ -1072,7 +1073,7 @@
          g.beginFill(acc,0.9); g.drawCircle(46 * ts,36 * ts,7 * ts); g.endFill();
          g.beginFill(acc,0.9); g.drawRoundRect(34 * ts,46 * ts,24 * ts,12 * ts,12 * ts,12 * ts); g.endFill();
          this.hzdText(s,this.hzdWho.toUpperCase(),"",20 * ts,0xE8F0F5,Math.round(20 * ts * 0.16),90 * ts,16 * ts,w - 100 * ts,"left",false);
-         var speak:String = this.hzdL10n == null ? "" : this.hzdLt("SPEAKING");
+         var speak:String = this.hzdLt("SPEAKING");
          if(speak != null && speak.length > 0 && speak.charAt(0) == "$") { speak = ""; }
          this.hzdText(s,speak,"",14 * ts,0x8FA3AE,Math.round(14 * ts * 0.14),90 * ts,50 * ts,0,"left",false);
          s.y = this.hzdPanel.y - this.hzdAnimDy - Math.round(104 * ts) - (this.hzdBarUp ? this.hzdBarH() + this.hzdBarGap() : 0);

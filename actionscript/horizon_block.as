@@ -6279,7 +6279,12 @@
                i++;
             }
          }
-         if(this.hzQTitle) { this.hzQTitle.text = this.hzUActObj; }
+         // Keep a live quest name. Stamp the placeholder only when no quest is set.
+         if(this.hzQTitle)
+         {
+            if(this.hzQName != null && this.hzQName.length > 0) { this.hzQTitle.text = this.hzQName.toUpperCase(); }
+            else { this.hzQTitle.text = this.hzUActObj; }
+         }
          if(this.hzQActive && (this.hzQName == null || this.hzQName.length == 0) && (this.hzQObjStr == null || this.hzQObjStr.length == 0)) { this.hzQActive.text = this.hzUNoObj; }
       }
       // Purpose: refresh HUD chrome that was stamped at card build. Called from
@@ -23248,10 +23253,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(stx < 14) { stx = 14; }
                this.hzChip(g,this.hzT19Ch2,stx,15,this.hzLt("STEAL"),HZ_RED,true);
             }
-            // English list layout stays as above. Non-English STEAL labels (zh-cn 偷窃,
-            // de STEHLEN, fr VOLER, pl UKRADNIJ) and large Text Scale can make the
-            // English clamp put STEAL on top of the crate name. Grow the card and
-            // keep a gap; never run this branch for English.
+            // English list layout stays as above. Non-English STEAL labels (zh-cn, de, fr, pl)
+            // and large Text Scale can make the English clamp put STEAL on top of the
+            // crate name. Grow the card and keep a gap; never run this branch for English.
             var stealDrop:Boolean = false;
             if(steal && this.hzL10nUsed != null && this.hzL10nUsed != "en" && this.hzL10nUsed.length > 0)
             {
