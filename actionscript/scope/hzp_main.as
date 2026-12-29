@@ -438,7 +438,7 @@
          // Clamp, unclip, and mask lift measure only when the chip shows, the
          // stage resizes, or the label / scale / placement changes. Later frames
          // reuse the cached offset and do no getBounds or layout work.
-         var lay:String = this.hzpSig + "|" + this.hzpLastX + "|" + this.hzpLastY + "|" + sw + "|" + sh + "|" + this.hzpW + "|" + this.hzpH + "|" + (stage != null ? stage.stageWidth : 0) + "|" + (stage != null ? stage.stageHeight : 0);
+         var lay:String = this.hzpSig + "|" + this.hzpLastX + "|" + this.hzpLastY + "|" + this.hzpS.ChipX + "|" + this.hzpS.ChipY + "|" + sw + "|" + sh + "|" + this.hzpW + "|" + this.hzpH + "|" + (stage != null ? stage.stageWidth : 0) + "|" + (stage != null ? stage.stageHeight : 0);
          if(!this.hzpWasOn || lay != this.hzpLayKey)
          {
             this.hzpLayKey = lay;

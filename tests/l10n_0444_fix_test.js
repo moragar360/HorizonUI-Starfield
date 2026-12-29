@@ -93,6 +93,16 @@ expect(scope.indexOf("hzpLblReady") >= 0 && scope.indexOf('s.charAt(0) == "$"') 
 expect(scope.indexOf("hzpKeepOnStage") >= 0, "hold-breath chip is clamped onto the stage");
 expect(scope.indexOf("hzpLiftMask") >= 0, "hold-breath chip leaves a round scope mask when placed near the bottom");
 expect(scope.indexOf("if(!this.hzpWasOn || lay != this.hzpLayKey)") >= 0, "hold-breath clamp and lift measure only on show, resize, or label / scale change");
+expect(scope.indexOf("this.hzpS.ChipX") >= 0 && scope.indexOf("this.hzpS.ChipY") >= 0 && /var lay:String = [^;]*this\.hzpS\.ChipX[^;]*this\.hzpS\.ChipY/.test(scope), "hold-breath layout key includes ScopeChipX and ScopeChipY");
+{
+	const twins = [
+		rd("actionscript/scope/imp/pimp_scopemenu/ScopeMenu.as"),
+		rd("actionscript/scope/imp/pimp_scopemenu_lrg/ScopeMenu.as")
+	];
+	for (const twin of twins) {
+		expect(/var lay:String = [^;]*this\.hzpS\.ChipX[^;]*this\.hzpS\.ChipY/.test(twin), "ScopeMenu twin layout key includes ScopeChipX and ScopeChipY");
+	}
+}
 {
 	const frame = scope.slice(scope.indexOf("private function hzpFrame"), scope.indexOf("private function hzpBand"));
 	const gate = frame.indexOf("if(!this.hzpWasOn || lay != this.hzpLayKey)");
