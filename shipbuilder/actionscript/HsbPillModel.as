@@ -15,8 +15,9 @@ package
    // Backend limits: "fitsReactor" and "onMyShip" have no game data, so those rules are always
    //    "not available"; value and card stats are known only for parts already previewed.
    //    Class is known from the index keyword, from a preview, or as a checked empty
-   //    class on a part that has none. A null class is still unchecked.
-   // Author: Moragar. Last modified: 2026-12-12.
+   //    class on a part that has none. A family with no ship class passes any Class
+   //    rule. A null class on a class-bearing part is still unchecked.
+   // Author: Moragar. Last modified: 2026-12-28.
    public class HsbPillModel
    {
       internal static const MAX_PILLS:int = 20;
@@ -423,6 +424,19 @@ package
          return false;
       }
 
+      // Purpose: true when the row's family has no ship class. Any ship class can
+      //    use that part, so a Class rule passes it. The family is already on the
+      //    row from the maker index or the tab. This does not read the plugin.
+      // Inputs: one part row. Outputs: true for Cockpit, Bay, Docker, Hab,
+      //    Structural, Landing Gear, Fuel Tank and Cargo. The same families
+      //    HsbBrowser.noClassFamily uses. A missing type is not no-class.
+      // Dependencies: the row's partType. Author: Moragar. Last modified: 2026-12-28.
+      private static function noClassFamily(param1:Object):Boolean
+      {
+         var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
+         return kind == "Cockpit" || kind == "Bay" || kind == "Docker" || kind == "Hab" || kind == "Structural" || kind == "Landing Gear" || kind == "Fuel Tank" || kind == "Cargo";
+      }
+
       // One rule against one part. "skip" means the field has no data on this tab at all;
       // "unknown" means this part's value is not known yet (not previewed).
       internal static function ruleState(param1:Object, param2:Object, param3:Object):String
@@ -462,9 +476,14 @@ package
          }
          else if(field == "class")
          {
+            // A family with no ship class passes any Class rule. The family is
+            // already known, so this does not wait for a class letter. A
+            // class-bearing part stays strict: A does not match B, C or M.
+            // "" on a class-bearing part is a checked empty class and fails.
+            // null stays unchecked, so an unpreviewed reactor is not hidden
+            // before its class is known.
+            if(noClassFamily(param2)) { return "pass"; }
             have = param2.cls;
-            // "" is the checked no-class sentinel. It fails a Class rule. null stays
-            // unchecked, so an unpreviewed reactor is not hidden before its class is known.
             if(have != null && String(have).length == 0) { return "fail"; }
          }
          else if(field == "value") { have = param2.value; }

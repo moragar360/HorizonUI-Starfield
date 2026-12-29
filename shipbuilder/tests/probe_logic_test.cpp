@@ -3286,7 +3286,12 @@ static void CheckV7Pills(const fs::path& root)
 		"the editor's count uses the list's own Find and maker-chip tests");
 	Expect(Has(FunctionBody(browser, "countMatches", "internal"), "if(t == 1) { n++; }"), "the Matches count is confirmed passes only");
 	Expect(Has(FunctionBody(browser, "countUnchecked", "internal"), "HsbPillModel.test(param1,this.rows[i],c) == 2"), "unchecked parts are counted apart from Matches");
-	Expect(Has(FunctionBody(model, "ruleState", "internal static"), "if(have != null && String(have).length == 0) { return \"fail\"; }"), "a checked empty class fails a Class rule");
+	Expect(Has(FunctionBody(model, "ruleState", "internal static"), "if(noClassFamily(param2)) { return \"pass\"; }") &&
+			Has(FunctionBody(model, "ruleState", "internal static"), "if(have != null && String(have).length == 0) { return \"fail\"; }") &&
+			Has(FunctionBody(model, "noClassFamily", "private static"), "kind == \"Hab\"") &&
+			Has(FunctionBody(model, "noClassFamily", "private static"), "kind == \"Fuel Tank\"") &&
+			Has(FunctionBody(model, "noClassFamily", "private static"), "kind == \"Cargo\""),
+		"a no-class family passes a Class rule, and a checked empty class on a class-bearing part still fails");
 	Expect(Has(editor, "countUnchecked") && Has(browser, "not checked yet"), "the editor names parts that are not checked yet");
 	Expect(InOrder(FunctionBody(editor, "paint", "internal"), {"var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : \"\");",
 				   "(shownN != (n + uncheckedN) ? \" \\u00B7 \" + shownN + \" with your other filters\" : \"\")"}),
