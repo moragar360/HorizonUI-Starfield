@@ -19263,9 +19263,18 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             return vo;
          }
          // SEARCH is the container verb. hzLt("SEARCH") would hit Settings chrome.
-         if(s.indexOf("$") < 0 && s.toUpperCase() == "SEARCH") { return this.hzT19SearchLab(s); }
+         // English with no widget text still looks the word up, so SEARCH reads Search.
+         if(s.indexOf("$") < 0 && s.toUpperCase() == "SEARCH" && (nonEn || v.length > 0)) { return this.hzT19SearchLab(s); }
          if(s.indexOf("$") < 0) { return this.hzT19SearchLab(this.hzT19OneLine(this.hzLt(s))); }
-         return this.hzT19SearchLab(this.hzT19OneLine(this.hzT19Trim(this.hzT19Xl(s))));
+         var xl:String = this.hzT19OneLine(this.hzT19Trim(this.hzT19Xl(s)));
+         // An unresolved $ key must not blank the card or show the raw key.
+         // Fall back to the widget text, the same way the English path does.
+         if(xl.length == 0 || xl.indexOf("$") >= 0)
+         {
+            if(v.length > 0 && v.indexOf("$") < 0) { return this.hzT19SearchLab(v); }
+            return "";
+         }
+         return this.hzT19SearchLab(xl);
       }
 
       // Purpose: container SEARCH only. hzLt("SEARCH") hits Settings chrome

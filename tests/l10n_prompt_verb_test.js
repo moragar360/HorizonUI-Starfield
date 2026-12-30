@@ -3,7 +3,7 @@
 // hud.target_verb.box, never Settings chrome or hud.hud_label.search.
 // A modded prompt such as OPEN SESAME is not rewritten.
 // Run: node tests/l10n_prompt_verb_test.js
-// Author: Moragar. Last modified: 2026-12-29.
+// Author: Moragar. Last modified: 2026-12-30.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -74,7 +74,8 @@ for (const lang of langs) {
 			return en;
 		},
 		hzT19VanLbl() { return this.van; },
-		hzT19Xl(s) { return s; },
+		xl: null,
+		hzT19Xl(s) { return this.xl != null ? this.xl : s; },
 		hzT19Laser() { return false; }
 	};
 	H.hzT19Trim = Function("s", "with(this){\n" + toJs(fnText(as, "hzT19Trim")) + "\n}").bind(H);
@@ -114,6 +115,18 @@ for (const lang of langs) {
 	H.van = "KEEP WIDGET";
 	if (lang === "en") {
 		expect(H.hzT19Label(null, 0, false, "STEAL") === "KEEP WIDGET", "en still prefers the widget label");
+		H.van = "";
+		H.xl = null;
+		expect(H.hzT19Label(null, 0, false, "SEARCH") === "Search", "en empty widget looks up SEARCH and reads Search");
+	} else {
+		H.van = "CHERCHER";
+		H.xl = "";
+		const unresolved = H.hzT19Label(null, 0, false, "$MISSING_PROMPT");
+		expect(unresolved === "CHERCHER", lang + " unresolved $ key falls back to the widget text");
+		expect(unresolved.indexOf("$") < 0, lang + " unresolved $ key is never shown raw");
+		H.van = "$STILL_A_KEY";
+		expect(H.hzT19Label(null, 0, false, "$MISSING_PROMPT") === "", lang + " unresolved $ key with a $ widget stays blank");
+		H.xl = null;
 	}
 }
 {
